@@ -61,9 +61,10 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     if (cache.get(u)?.key === key) return cache.get(u).wear;
     const per = {};
     for (const d of (data.devices || []).filter((x) => x.connected)) {
-      per[d.id] = await wearables.fetch({ userId: u, seed: data.profile.seed, device: d.id, provider: d.provider || 'simulated', from: addDays(t, -75), to: t, periods: data.profile.simPeriods || null });
+      per[d.id] = await wearables.fetch({ userId: u, seed: data.profile.seed, device: d.id, provider: d.provider || 'simulated', externalId: data.profile.wearableIds?.[d.provider] || null, from: addDays(t, -75), to: t, periods: data.profile.simPeriods || null });
     }
     const wear = mergeSources(per, data.devices, data.profile.sourceOverrides || {});
+    wear.perDevice = per; // kept for the data report (what each device actually sends)
     cache.set(u, { key, wear });
     return wear;
   }
@@ -1557,14 +1558,50 @@ Request: ${req}`;
   }
   async function connectDevice(u, { id, provider = 'simulated' }) {
     const ds = (await store.get(u, 'devices')) || [];
-    const res = await wearables.connect({ userId: u, device: id, provider });
-    if (res.redirectUrl) return res; // real providers hand back a link for the user to authorize
+    const prof = await store.get(u, 'profile');
+    const res = await wearables.connect({ userId: u, device: id, provider, externalId: prof?.wearableIds?.[provider] || null });
+    // keep the provider's user id (e.g. the Open Wearables uuid) so later syncs find the same person
+    if (res.externalId && prof && prof.wearableIds?.[provider] !== res.externalId) { prof.wearableIds = { ...(prof.wearableIds || {}), [provider]: res.externalId }; await save(u, 'profile', prof); }
+    if (res.redirectUrl) {
+      // real providers hand back a link for the user to authorize; the device is listed as waiting until data arrives
+      const ex = ds.find((d) => d.id === id);
+      if (ex) Object.assign(ex, { connected: true, provider, connectedAt: today(), pending: true });
+      else ds.push({ id, name: deviceById(id)?.name || id, connected: true, provider, connectedAt: today(), pending: true });
+      await save(u, 'devices', ds);
+      return res;
+    }
     const ex = ds.find((d) => d.id === id);
     const hrvBefore = ds.some((d) => d.connected && deviceById(d.id)?.hrv);
-    if (ex) Object.assign(ex, { connected: true, provider, connectedAt: today() });
+    if (ex) Object.assign(ex, { connected: true, provider, connectedAt: today(), pending: false });
     else ds.push({ id, name: deviceById(id)?.name || id, connected: true, provider, connectedAt: today() });
     await save(u, 'devices', ds);
-    return { ok: true, devices: ds, baselineReset: hrvBefore && !!deviceById(id)?.hrv };
+    return { ok: true, note: res.note || null, devices: ds, baselineReset: hrvBefore && !!deviceById(id)?.hrv };
+  }
+  // What each connected device actually sends: used to judge brands during the real-wearable test
+  async function wearableReport(u) {
+    const { data, wear } = await ctx(u);
+    const t = today();
+    const from = addDays(t, -14);
+    const rows = Object.entries(wear.perDevice || {}).map(([id, d]) => {
+      const nights = (d.nights || []).filter((n) => n.date > from && n.date <= t);
+      const day = (d.daytime || []).filter((x) => x.date > from && x.date <= t);
+      const readings = day.flatMap((x) => [x.am, x.pm]).filter((r) => r && r.length);
+      const enough = readings.filter((r) => r.length >= 6).length;
+      const withHrv = readings.filter((r) => r.some((s) => s.hrv)).length;
+      const steps = (d.steps || []).filter((x) => x.date > from && x.date <= t);
+      const wos = (d.workouts || []).filter((x) => x.date > from && x.date <= t);
+      const devRec = (data.devices || []).find((x) => x.id === id);
+      return {
+        id, name: deviceById(id)?.name || id, provider: devRec?.provider || 'simulated', pending: !!devRec?.pending && !nights.length,
+        nights: nights.length, nightsWithStages: nights.filter((n) => n.stages).length, nightsWithHrv: nights.filter((n) => n.hrv).length,
+        hrvMethod: nights.find((n) => n.hrvMethod)?.hrvMethod || null, nightsWithRhr: nights.filter((n) => n.rhr).length,
+        stepDays: steps.length, workouts: wos.length,
+        daysExpected: 28, daytimeDays: day.length, readings: readings.length, readingsEnough: enough, readingsWithHrv: withHrv,
+        avgStillMin: readings.length ? Math.round((readings.reduce((a, r) => a + r.length, 0) / readings.length) * 5) : 0,
+        usedFor: [wear.sleepDev === id && 'Sleep and recovery', wear.stepsDev === id && 'Steps', wear.dayDev === id && 'Stress'].filter(Boolean),
+      };
+    });
+    return { days: 14, devices: rows, baselineNights: (wear.nights || []).filter((n) => n.hrv && n.date > addDays(t, -30)).length };
   }
   async function disconnectDevice(u, { id }) {
     const ds = ((await store.get(u, 'devices')) || []).map((d) => (d.id === id ? { ...d, connected: false } : d));
@@ -1617,7 +1654,7 @@ Request: ${req}`;
     insights, sleepDetail, recoveryDetail, nutritionDay, genieChat, genieStream, genieAction, flagAnswer, getMemory, updateMemory, geniePacket,
     progress, updateGoals, train, setTrainingGoal, logSet, logWorkout, deleteWorkout, overrideSession, logFitnessTest,
     labs, readLabReport, confirmLabs, cycle, setCycle, logCycleDay, deleteCycleData,
-    profileHub, saveProfile, updateSetup, mealPlan, mealPlanAction, adjustMealPlan, rdRoster, rdMember, rdSave, rdNote, rdMessage, myDietitian, memberMessage, careTeam, careLookup, careConnect, careStop, careDecline, coachRoster, coachAthlete, coachSet, coachNote, coachAnnounce, employerDash, employerAnnounce, employerChallenge, providerRoster, providerPatient, providerAct, energyStress, deficit, setDeficitGoal, logWeight, devices, devicesCatalog, connectDevice, disconnectDevice, exportData, deleteAccount, subscription, phoneEstimate, baseline,
+    profileHub, saveProfile, updateSetup, mealPlan, mealPlanAction, adjustMealPlan, rdRoster, rdMember, rdSave, rdNote, rdMessage, myDietitian, memberMessage, careTeam, careLookup, careConnect, careStop, careDecline, coachRoster, coachAthlete, coachSet, coachNote, coachAnnounce, employerDash, employerAnnounce, employerChallenge, providerRoster, providerPatient, providerAct, energyStress, deficit, setDeficitGoal, logWeight, devices, devicesCatalog, connectDevice, disconnectDevice, wearableReport, exportData, deleteAccount, subscription, phoneEstimate, baseline,
   };
 }
 

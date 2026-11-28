@@ -92,13 +92,13 @@ Without any environment variables, the Next.js build still works: data stays in 
    `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`. Deploy.
 5. **Wearables (later).**
    - *Junction sandbox:* put the sandbox key in `JUNCTION_API_KEY` (and `JUNCTION_REGION`). Devices then connect through Junction's link page.
-   - *Open Wearables:* it is self-hosted, so it needs its own small server (Docker on Railway, Render, Fly.io or a $6 VPS) next to its Postgres. Put its URL and API key in `OPEN_WEARABLES_URL` and `OPEN_WEARABLES_API_KEY`.
-   - The adapters in `server/wearables.js` follow each vendor's public docs but have not been run against a live account. Check the TODO lines with the sandbox before real users connect.
+   - *Open Wearables:* it is self-hosted (Docker Compose: `make init`, then `docker compose up -d`; API on port 8000, developer portal on 3000). Put its URL and an API key from the portal in `OPEN_WEARABLES_URL` and `OPEN_WEARABLES_API_KEY`. For a free test, run both Open Wearables and this server (`npm run dev`) on the same laptop. The adapter follows the Nov 2026 API reference: it creates one Open Wearables user per Health Track user and stores its id, connects cloud providers by OAuth (Oura, Garmin, Whoop, Polar, Google Health for Fitbit and Pixel), and expects Apple Health and Samsung Health through the Open Wearables app with an invitation code. Daytime heart rate (5-minute buckets) feeds Stress. Profile > Devices shows what each device sent in the last 14 days.
+   - The Open Wearables mapping is unit tested against the documented fields but not yet run against a live instance; the Junction adapter is still untested. Confirm on the first test week.
 
 ## Honest limits of this prototype
 
 - Wearable data is simulated until a provider is configured. Simulated values are labelled "Simulated" in the app.
-- The real wearable adapters do not pass daytime heart rate stretches yet, so with a real provider Stress falls back to the check-in until that mapping is added. Stress and Energy constants (other than the sleep-model time constants) are starting values to tune on beta data.
+- With Open Wearables, Stress uses daytime heart rate in 5-minute buckets; how often each brand sends it is what the first real test checks. Junction does not pass daytime heart rate yet. Stress and Energy constants (other than the sleep-model time constants) are starting values to tune on beta data.
 - Payments are not real: plan changes are stored, nothing is charged. The real app bills through the App Store and Google Play (RevenueCat in the PRD).
 - The browser demo's accounts are local to that browser. Use the server build for real sign-ups.
 - Cardio percentiles use an approximation until the FRIEND tables are licensed. Optimal lab ranges are placeholders pending clinical review.

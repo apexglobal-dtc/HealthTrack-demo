@@ -67,6 +67,26 @@ export function Profile() {
   );
 }
 
+// What each device actually sent in the last 14 days (used to compare brands during the real-wearable test)
+function DataReport() {
+  const { data: r } = useLoad('wearableReport');
+  if (!r?.devices?.length) return null;
+  return (
+    <div className="card">
+      <h3>Data received, last {r.days} days</h3>
+      {r.devices.map((x) => (
+        <div key={x.id} style={{ marginTop: 8 }}>
+          <div className="row between"><b className="small">{x.name}</b><span className="xs muted">{x.pending ? 'Waiting for first sync' : x.usedFor.length ? `Used for ${x.usedFor.join(', ').toLowerCase()}` : 'Backup source'}</span></div>
+          <div className="kv xs"><span>Nights (with stages / HRV / resting HR)</span><b className="num">{x.nights} ({x.nightsWithStages} / {x.nightsWithHrv} / {x.nightsWithRhr}){x.hrvMethod ? ` · ${x.hrvMethod.toUpperCase()}` : ''}</b></div>
+          <div className="kv xs"><span>Days with steps · workouts</span><b className="num">{x.stepDays} · {x.workouts}</b></div>
+          <div className="kv xs"><span>Stress readings with 30+ still minutes</span><b className="num">{x.readingsEnough} of {x.daysExpected ?? 28}{x.readings ? ` · ${x.readingsWithHrv} with HRV` : ''}</b></div>
+        </div>
+      ))}
+      <p className="xs muted" style={{ marginBottom: 0 }}>Recovery and Stress switch from your check-in to your own data after 14 nights with HRV ({Math.min(14, r.baselineNights)} of 14 so far).</p>
+    </div>
+  );
+}
+
 export function Devices() {
   const { act, call, toast } = useApp();
   const { data: d, reload } = useLoad('devices');
@@ -78,7 +98,7 @@ export function Devices() {
     const provider = providers.find((p) => p.ready && p.id !== 'simulated')?.id || 'simulated';
     const r = await call('connectDevice', { id, provider });
     if (r?.redirectUrl) { window.open(r.redirectUrl, '_blank', 'noopener'); toast('Finish connecting in the new tab'); return; }
-    toast('Connected. Pulling the last 30 days…'); setAdding(false); reload();
+    toast(r?.note || 'Connected. Pulling the last 30 days…'); setAdding(false); reload();
   }
   return (
     <div className="stack">
@@ -97,6 +117,7 @@ export function Devices() {
           ))}
         </div>
       </div>
+      {connected.length > 0 && <DataReport />}
       {!adding ? <Btn block kind="secondary" onClick={() => setAdding(true)}><Icon name="plus" size={18} />Connect a device</Btn> : (
         <div className="card rise">
           <h3>Choose a device</h3>
