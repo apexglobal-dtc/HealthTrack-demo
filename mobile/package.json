@@ -20,7 +20,7 @@
     "expo-constants": "~58.0.16",
     "expo-dev-client": "~58.0.22",
     "expo-status-bar": "~58.0.5",
-    "open-wearables": "github:the-momentum/open-wearables-react-native-sdk#d28baa2731d15b68b8ba7050b9aa0477f2df3897",
+    "open-wearables": "git+https://github.com/the-momentum/open-wearables-react-native-sdk.git#d28baa2731d15b68b8ba7050b9aa0477f2df3897",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1",
