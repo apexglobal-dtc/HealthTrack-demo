@@ -97,7 +97,9 @@ export default function App({ platform }) {
   useEffect(() => { if (phase === 'app') listenForTokenRefresh(call); }, [phase, call]);
   useEffect(() => {
     const t0 = Date.now();
-    refreshBoot().then((b) => {
+    // Opened from a password-reset email link: go straight to choosing a new password.
+    Promise.resolve(auth.recovering?.()).then((r) => { if (r) { setAuthMode('newpw'); setPhase('auth'); return 'recovery'; } return refreshBoot(); }).then((b) => {
+      if (b === 'recovery') return;
       const wait = Math.max(0, 1500 - (Date.now() - t0));
       setTimeout(() => setPhase(b ? (b.profile ? 'app' : 'onboarding') : 'welcome'), wait);
     }).catch(() => setTimeout(() => setPhase('welcome'), 1200));

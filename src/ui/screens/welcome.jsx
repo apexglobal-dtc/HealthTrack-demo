@@ -150,23 +150,40 @@ export function Auth({ mode, setMode, onBack, onDone }) {
   if (mode === 'forgot') {
     return (
       <div className="scroll noNav" style={{ paddingTop: 50 }}>
-        <form className="rise" onSubmit={(e) => { e.preventDefault(); run(async () => { const r = await auth.forgot({ email: f.email }); setInfo(r?.demoCode ? `Demo: your code is ${r.demoCode}` : ''); setMode('verify'); }); }}>
-          {header('Forgot password', 'We will email you a 6-digit code. It is valid for 10 minutes.')}
+        <form className="rise" onSubmit={(e) => { e.preventDefault(); run(async () => { if (!validEmail(f.email)) return setErr({ form: 'Enter an email like name@example.com.' }); const r = await auth.forgot({ email: f.email }); if (r?.byLink) return setMode('sent'); setInfo(r?.demoCode ? `Demo: your code is ${r.demoCode}` : ''); setMode('verify'); }); }}>
+          {header('Forgot password', auth.recovering ? 'We will email you a link to choose a new password.' : 'We will email you a 6-digit code. It is valid for 10 minutes.')}
           <div className="col">
             <div className="field"><label htmlFor="fp-email">Email</label><input id="fp-email" className="input" type="email" value={f.email} onChange={set('email')} /></div>
-            <Btn block disabled={busy} type="submit">Send code</Btn>
-            <p className="xs faint center">If an account exists for this email, a code is on its way.</p>
+            {err.form && <span className="err">{err.form}</span>}
+            <Btn block disabled={busy} type="submit">{auth.recovering ? 'Send link' : 'Send code'}</Btn>
+            <p className="xs faint center">If an account exists for this email, {auth.recovering ? 'a link' : 'a code'} is on its way.</p>
           </div>
         </form>
       </div>
     );
   }
+  if (mode === 'sent') {
+    return (
+      <div className="scroll noNav" style={{ paddingTop: 50 }}>
+        <div className="rise">
+          {header('Check your email', `We sent a reset link to ${f.email || 'your email'}.`)}
+          <div className="col">
+            <p className="small">Tap <b>Reset password</b> in that email. It opens Health Track in your browser, where you choose a new password. Then come back here and sign in with it.</p>
+            <p className="xs faint">No email after a few minutes? Check spam, or send it again.</p>
+            <Btn block onClick={() => setMode('signin')}>Back to sign in</Btn>
+            <Btn block kind="secondary" disabled={busy} onClick={() => run(async () => { await auth.forgot({ email: f.email }); })}>Send again</Btn>
+            {err.form && <span className="err">{err.form}</span>}
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (mode === 'verify') return <VerifyCode email={f.email} info={info} onBack={() => setMode('forgot')} onDone={(code) => { setF({ ...f, code }); setMode('reset'); }} />;
-  if (mode === 'reset') {
+  if (mode === 'reset' || mode === 'newpw') {
     const rules = [['8 or more characters', f.newPassword.length >= 8], ['Upper and lower case', /[A-Z]/.test(f.newPassword) && /[a-z]/.test(f.newPassword)], ['A number', /\d/.test(f.newPassword)]];
     return (
       <div className="scroll noNav" style={{ paddingTop: 50 }}>
-        <form className="rise" onSubmit={(e) => { e.preventDefault(); if (!rules.every((r) => r[1])) return setErr({ form: 'Meet each rule above.' }); run(async () => { await auth.reset({ email: f.email, code: f.code, password: f.newPassword }); await onDone(); }); }}>
+        <form className="rise" onSubmit={(e) => { e.preventDefault(); if (!rules.every((r) => r[1])) return setErr({ form: 'Meet each rule above.' }); run(async () => { if (mode === 'newpw') await auth.setPassword({ password: f.newPassword }); else await auth.reset({ email: f.email, code: f.code, password: f.newPassword }); await onDone(); }); }}>
           {header('Reset password', 'Choose a new password. Other devices will be signed out.')}
           <div className="col">
             <div className="field"><label htmlFor="rp-pw">New password</label><input id="rp-pw" className="input" type="password" value={f.newPassword} onChange={set('newPassword')} /></div>
