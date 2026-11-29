@@ -17,7 +17,7 @@ module.exports = {
   expo: {
     name: 'Health Track',
     slug: 'healthtrack-test',
-    owner: process.env.EXPO_OWNER || undefined,
+    owner: process.env.EXPO_OWNER || 'healthtrackwellness',
     version: '0.1.0',
     orientation: 'portrait',
     icon: './assets/icon.png',
