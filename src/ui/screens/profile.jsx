@@ -99,10 +99,11 @@ export function Devices() {
   const providers = d.providers || [];
   const real = providers.filter((p) => p.ready && p.id !== 'simulated');
   const provider = real.find((p) => p.id === via)?.id || real[0]?.id || 'simulated';
+  const prov = providers.find((p) => p.id === provider);
   const phone = nativeApp();
   const pick = (id) => { setVia(id); try { localStorage.setItem('ht.connectVia', id); } catch (e) { /* remembered for this visit only */ } };
   async function connect(id) {
-    const source = provider !== 'simulated' ? phoneSourceFor(id) : null;
+    const source = prov?.phone ? phoneSourceFor(id) : null;
     setBusy(id);
     try {
       if (source) {
@@ -151,8 +152,9 @@ export function Devices() {
             </div>
           )}
           <div className="list">
-            {d.catalog.filter((c) => c.id !== 'phone' && !connected.find((x) => x.id === c.id)).map((c) => {
-              const src = provider !== 'simulated' ? phoneSourceFor(c.id) : null;
+            {prov?.devices && <div className="xs muted" style={{ marginBottom: 6 }}>Demo accounts send 30 days of sample data from Junction, then new data every few hours. No device needed.</div>}
+            {d.catalog.filter((c) => c.id !== 'phone' && !connected.find((x) => x.id === c.id) && (!prov?.devices || prov.devices.includes(c.id))).map((c) => {
+              const src = prov?.phone ? phoneSourceFor(c.id) : null;
               return (
                 <button key={c.id} className="item" disabled={!!busy} onClick={() => connect(c.id)}>
                   <span className="ico" style={{ background: 'var(--surface2)' }}><Icon name="watch" size={20} /></span>
