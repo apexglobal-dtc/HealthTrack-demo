@@ -282,8 +282,8 @@ const junctionAdapter = {
     const t = await junction(`/v2/user/${id}/sign_in_token`, { method: 'POST' });
     return { provider: 'junction', externalId: id, signInToken: t.sign_in_token };
   },
-  async fetch({ device, from, to, externalId, phoneSource }) {
-    const slug = phoneSource ? JX_PHONE[phoneSource] : JX_SLUG[device];
+  async fetch({ device, from, to, externalId, phoneSource, slugOverride }) {
+    const slug = slugOverride || (phoneSource ? JX_PHONE[phoneSource] : JX_SLUG[device]);
     if (!externalId || !slug) return { nights: [], steps: [], workouts: [], daytime: [] };
     const q = `?${new URLSearchParams({ start_date: from, end_date: to, provider: slug }).toString()}`;
     const dayFrom = new Date(Date.parse(to) - 31 * 864e5).toISOString().slice(0, 10);
@@ -296,12 +296,32 @@ const junctionAdapter = {
   },
 };
 
-const ADAPTERS = [simulated, openWearablesAdapter, junctionAdapter];
+// ---------- Junction demo accounts (sandbox only) ----------
+// Junction's sandbox can attach a demo account that sends 30 days of realistic sample data, then
+// new data every few hours, through the real pipeline: no device needed. Docs (read Nov 2026):
+//   POST /v2/link/connect/demo { user_id, provider }  provider: apple_health_kit | whoop_v2 | oura | freestyle_libre
+// A Junction user with a demo connection cannot also have real ones, so demos live on a separate
+// Junction user (client_user_id "<id>:demo") and a separate provider id here. Demo users expire after 60 days.
+export const JX_DEMO = { oura: 'oura', whoop: 'whoop_v2', apple_watch: 'apple_health_kit' };
+const junctionDemoAdapter = {
+  id: 'junction_demo', name: 'Junction demo', ready: () => !!env.junctionKey && env.junctionEnv !== 'production',
+  devices: Object.keys(JX_DEMO),
+  async connect({ userId, device, externalId }) {
+    const slug = JX_DEMO[device];
+    if (!slug) throw new Error('Junction has no demo account for this device');
+    const id = await junctionUser(`${userId}:demo`, externalId);
+    await junction('/v2/link/connect/demo', { method: 'POST', body: JSON.stringify({ user_id: id, provider: slug }) });
+    return { ok: true, externalId: id, note: 'Demo account connected. Its sample data shows up within a few minutes.' };
+  },
+  fetch: (args) => junctionAdapter.fetch({ ...args, phoneSource: null, slugOverride: JX_DEMO[args.device] }),
+};
+
+const ADAPTERS = [simulated, openWearablesAdapter, junctionAdapter, junctionDemoAdapter];
 
 export function serverWearables() {
   const by = (id) => ADAPTERS.find((a) => a.id === id) || simulated;
   return {
-    providers: () => ADAPTERS.map((a) => ({ id: a.id, name: a.name, ready: a.ready(), phone: !!a.mobileToken })),
+    providers: () => ADAPTERS.map((a) => ({ id: a.id, name: a.name, ready: a.ready(), phone: !!a.mobileToken, devices: a.devices || null })),
     async connect(args) { const a = by(args.provider); if (!a.ready()) throw new Error(`${a.name} is not configured on the server`); return a.connect(args); },
     async mobileToken(args) { const a = by(args.provider); if (!a.ready() || !a.mobileToken) throw new Error(`${a.name} is not configured on the server`); return a.mobileToken(args); },
     async fetch(args) {
