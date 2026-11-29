@@ -2,7 +2,12 @@
 import { createClient } from '@supabase/supabase-js';
 
 export function createServerPlatform({ url, anonKey }) {
+  // A password-reset email link lands here with type=recovery in the URL (hash for the default flow,
+  // query for PKCE). Read it before Supabase consumes the URL, then also listen for its recovery event.
+  const loc = typeof window !== 'undefined' ? window.location : null;
+  let recovering = !!loc && /type=recovery/.test(loc.hash + loc.search);
   const sb = createClient(url, anonKey);
+  sb.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') recovering = true; });
   const token = async () => (await sb.auth.getSession()).data.session?.access_token;
   const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 
@@ -24,7 +29,21 @@ export function createServerPlatform({ url, anonKey }) {
     },
     async signIn({ email, password }) { return must(await sb.auth.signInWithPassword({ email, password })).session; },
     async signOut() { await sb.auth.signOut(); },
-    async forgot({ email }) { must(await sb.auth.resetPasswordForEmail(email)); return { demoCode: null }; },
+    // Supabase's built-in email (no custom SMTP) can only send a link, so the reset goes by link:
+    // it opens this site signed in for recovery, and the app asks for the new password there.
+    async forgot({ email }) {
+      must(await sb.auth.resetPasswordForEmail(email, { redirectTo: loc ? `${loc.origin}/` : undefined }));
+      return { demoCode: null, byLink: true };
+    },
+    async recovering() {
+      if (!recovering) return false;
+      return !!(await sb.auth.getSession()).data.session;
+    },
+    async setPassword({ password }) {
+      const d = must(await sb.auth.updateUser({ password }));
+      recovering = false;
+      return d;
+    },
     async reset({ email, code, password }) {
       must(await sb.auth.verifyOtp({ email, token: code, type: 'recovery' }));
       return must(await sb.auth.updateUser({ password }));
