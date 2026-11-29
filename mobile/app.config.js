@@ -34,7 +34,7 @@ module.exports = {
       adaptiveIcon: { foregroundImage: './assets/icon.png', backgroundColor: '#FFFFFF' },
       permissions: [...HEALTH_CONNECT, 'android.permission.SCHEDULE_EXACT_ALARM'],
     },
-    extra: { htUrl: HT_URL, eas: process.env.EAS_PROJECT_ID ? { projectId: process.env.EAS_PROJECT_ID } : undefined },
+    extra: { htUrl: HT_URL, eas: { projectId: process.env.EAS_PROJECT_ID || '39db8f1e-1981-445b-bf71-7d50dc406871' } },
     plugins: [
       'expo-dev-client',
       ['expo-build-properties', { android: { minSdkVersion: 29, compileSdkVersion: 37, targetSdkVersion: 36, buildToolsVersion: '36.0.0' }, ios: { deploymentTarget: '16.4' } }],
