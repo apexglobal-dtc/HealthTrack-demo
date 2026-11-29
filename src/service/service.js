@@ -57,11 +57,13 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
 
   async function wearData(u, data) {
     const t = today();
-    const key = `${u}:${t}:${JSON.stringify(data.devices)}:${(data.cycle.periods || []).length}`;
+    // real providers keep syncing through the day, so their data is re-read every 15 minutes
+    const live = (data.devices || []).some((x) => x.connected && x.provider && x.provider !== 'simulated');
+    const key = `${u}:${t}:${live ? Math.floor(now().getTime() / 900000) : ''}:${JSON.stringify(data.devices)}:${(data.cycle.periods || []).length}`;
     if (cache.get(u)?.key === key) return cache.get(u).wear;
     const per = {};
     for (const d of (data.devices || []).filter((x) => x.connected)) {
-      per[d.id] = await wearables.fetch({ userId: u, seed: data.profile.seed, device: d.id, provider: d.provider || 'simulated', externalId: data.profile.wearableIds?.[d.provider] || null, from: addDays(t, -75), to: t, periods: data.profile.simPeriods || null });
+      per[d.id] = await wearables.fetch({ userId: u, seed: data.profile.seed, device: d.id, provider: d.provider || 'simulated', externalId: data.profile.wearableIds?.[d.provider] || null, phoneSource: d.phoneSource || null, from: addDays(t, -75), to: t, periods: data.profile.simPeriods || null });
     }
     const wear = mergeSources(per, data.devices, data.profile.sourceOverrides || {});
     wear.perDevice = per; // kept for the data report (what each device actually sends)
@@ -1556,10 +1558,10 @@ Request: ${req}`;
     const data = await load(u);
     return { devices: data.devices, catalog: DEVICE_CATALOG, providers: wearables.providers(), overrides: data.profile.sourceOverrides || {} };
   }
-  async function connectDevice(u, { id, provider = 'simulated' }) {
+  async function connectDevice(u, { id, provider = 'simulated', redirectUri = null, phoneSource = null }) {
     const ds = (await store.get(u, 'devices')) || [];
     const prof = await store.get(u, 'profile');
-    const res = await wearables.connect({ userId: u, device: id, provider, externalId: prof?.wearableIds?.[provider] || null });
+    const res = await wearables.connect({ userId: u, device: id, provider, externalId: prof?.wearableIds?.[provider] || null, redirectUri, phoneSource });
     // keep the provider's user id (e.g. the Open Wearables uuid) so later syncs find the same person
     if (res.externalId && prof && prof.wearableIds?.[provider] !== res.externalId) { prof.wearableIds = { ...(prof.wearableIds || {}), [provider]: res.externalId }; await save(u, 'profile', prof); }
     if (res.redirectUrl) {
@@ -1572,10 +1574,22 @@ Request: ${req}`;
     }
     const ex = ds.find((d) => d.id === id);
     const hrvBefore = ds.some((d) => d.connected && deviceById(d.id)?.hrv);
-    if (ex) Object.assign(ex, { connected: true, provider, connectedAt: today(), pending: false });
-    else ds.push({ id, name: deviceById(id)?.name || id, connected: true, provider, connectedAt: today() });
+    // a phone-read device (Apple Health, Samsung Health) waits for its first sync from the phone app
+    const pending = !!res.sdk;
+    const rec = { connected: true, provider, connectedAt: today(), pending, phoneSource: res.sdk ? phoneSource : null };
+    if (ex) Object.assign(ex, rec);
+    else ds.push({ id, name: deviceById(id)?.name || id, ...rec });
     await save(u, 'devices', ds);
-    return { ok: true, note: res.note || null, devices: ds, baselineReset: hrvBefore && !!deviceById(id)?.hrv };
+    return { ok: true, note: phoneSource ? null : res.note || null, sdk: !!res.sdk, devices: ds, baselineReset: hrvBefore && !!deviceById(id)?.hrv };
+  }
+  // The Health Track phone app asks for this before it starts the Open Wearables or Junction health SDK.
+  // Only a short-lived user token goes to the phone; the provider's API key stays on the server.
+  async function mobileHealthToken(u, { provider }) {
+    if (!wearables.mobileToken) throw new Error('Phone health data needs Open Wearables or Junction set up on the server');
+    const prof = await store.get(u, 'profile');
+    const res = await wearables.mobileToken({ userId: u, provider, externalId: prof?.wearableIds?.[provider] || null });
+    if (res.externalId && prof && prof.wearableIds?.[provider] !== res.externalId) { prof.wearableIds = { ...(prof.wearableIds || {}), [provider]: res.externalId }; await save(u, 'profile', prof); }
+    return res;
   }
   // What each connected device actually sends: used to judge brands during the real-wearable test
   async function wearableReport(u) {
@@ -1654,7 +1668,7 @@ Request: ${req}`;
     insights, sleepDetail, recoveryDetail, nutritionDay, genieChat, genieStream, genieAction, flagAnswer, getMemory, updateMemory, geniePacket,
     progress, updateGoals, train, setTrainingGoal, logSet, logWorkout, deleteWorkout, overrideSession, logFitnessTest,
     labs, readLabReport, confirmLabs, cycle, setCycle, logCycleDay, deleteCycleData,
-    profileHub, saveProfile, updateSetup, mealPlan, mealPlanAction, adjustMealPlan, rdRoster, rdMember, rdSave, rdNote, rdMessage, myDietitian, memberMessage, careTeam, careLookup, careConnect, careStop, careDecline, coachRoster, coachAthlete, coachSet, coachNote, coachAnnounce, employerDash, employerAnnounce, employerChallenge, providerRoster, providerPatient, providerAct, energyStress, deficit, setDeficitGoal, logWeight, devices, devicesCatalog, connectDevice, disconnectDevice, wearableReport, exportData, deleteAccount, subscription, phoneEstimate, baseline,
+    profileHub, saveProfile, updateSetup, mealPlan, mealPlanAction, adjustMealPlan, rdRoster, rdMember, rdSave, rdNote, rdMessage, myDietitian, memberMessage, careTeam, careLookup, careConnect, careStop, careDecline, coachRoster, coachAthlete, coachSet, coachNote, coachAnnounce, employerDash, employerAnnounce, employerChallenge, providerRoster, providerPatient, providerAct, energyStress, deficit, setDeficitGoal, logWeight, devices, devicesCatalog, connectDevice, disconnectDevice, mobileHealthToken, wearableReport, exportData, deleteAccount, subscription, phoneEstimate, baseline,
   };
 }
 

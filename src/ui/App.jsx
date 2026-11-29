@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { listenForTokenRefresh } from './native.js';
 import { AppCtx, Icon, asset, useHold, Sheet } from './kit.jsx';
 import { Splash, Welcome, Trial, Auth, WelcomeBack } from './screens/welcome.jsx';
 import { Onboarding, SetupEdit } from './screens/onboarding.jsx';
@@ -93,6 +94,7 @@ export default function App({ platform }) {
     return b;
   }, [call, auth]);
 
+  useEffect(() => { if (phase === 'app') listenForTokenRefresh(call); }, [phase, call]);
   useEffect(() => {
     const t0 = Date.now();
     refreshBoot().then((b) => {

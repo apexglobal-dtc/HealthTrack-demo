@@ -103,3 +103,11 @@ Without any environment variables, the Next.js build still works: data stays in 
 - The browser demo's accounts are local to that browser. Use the server build for real sign-ups.
 - Cardio percentiles use an approximation until the FRIEND tables are licensed. Optimal lab ranges are placeholders pending clinical review.
 - Health Track is a wellness app and does not diagnose.
+
+## Phone app (iPhone and Android test build)
+
+`mobile/` is an Expo app that opens Health Track and reads the phone's own health data (Apple Health on iPhone,
+Health Connect on Android) through Open Wearables or Junction. See [mobile/README.md](mobile/README.md).
+The server side is `mobileHealthToken` (short-lived SDK sign-in, keys stay on the server) and `connectDevice`
+with `phoneSource`. Junction's adapter now keeps the Junction user id, reads resting heart rate and percentage
+efficiency correctly, leaves naps out, and turns raw heart rate into the 5-minute stretches Stress needs.

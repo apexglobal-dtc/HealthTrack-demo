@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp, useLoad, Icon, Btn, Toggle, Seg, Back, Loading, SimBadge, asset } from '../kit.jsx';
+import { nativeApp, phoneSourceFor, connectThroughPhone, disconnectThroughPhone, openOutside, PHONE_SOURCE_NAME } from '../native.js';
 
 export function Profile() {
   const { go, signOut, themePref, setTheme, info, auth, refreshBoot, restart, toast, call, bump } = useApp();
@@ -91,15 +92,37 @@ export function Devices() {
   const { act, call, toast } = useApp();
   const { data: d, reload } = useLoad('devices');
   const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const [via, setVia] = useState(() => { try { return localStorage.getItem('ht.connectVia') || null; } catch (e) { return null; } });
   if (!d) return <Loading />;
   const connected = d.devices.filter((x) => x.connected);
   const providers = d.providers || [];
+  const real = providers.filter((p) => p.ready && p.id !== 'simulated');
+  const provider = real.find((p) => p.id === via)?.id || real[0]?.id || 'simulated';
+  const phone = nativeApp();
+  const pick = (id) => { setVia(id); try { localStorage.setItem('ht.connectVia', id); } catch (e) { /* remembered for this visit only */ } };
   async function connect(id) {
-    const provider = providers.find((p) => p.ready && p.id !== 'simulated')?.id || 'simulated';
-    const r = await call('connectDevice', { id, provider });
-    if (r?.redirectUrl) { window.open(r.redirectUrl, '_blank', 'noopener'); toast('Finish connecting in the new tab'); return; }
-    toast(r?.note || 'Connected. Pulling the last 30 days…'); setAdding(false); reload();
+    const source = provider !== 'simulated' ? phoneSourceFor(id) : null;
+    setBusy(id);
+    try {
+      if (source) {
+        // read on this phone: sign the Open Wearables or Junction SDK in, ask for health access, then record the device
+        const r = await connectThroughPhone(call, { provider, source });
+        if (!r?.ok) { toast(r?.error || 'Health access was not allowed'); return; }
+        await call('connectDevice', { id, provider, phoneSource: source });
+        toast(`Connected. ${PHONE_SOURCE_NAME[source]} is sending your last 45 days`); setAdding(false); reload();
+        return;
+      }
+      const r = await call('connectDevice', { id, provider, redirectUri: typeof location !== 'undefined' ? `${location.origin}/#devices` : null });
+      if (r?.redirectUrl) { await openOutside(r.redirectUrl); toast(phone ? 'Finish connecting in your browser, then come back' : 'Finish connecting in the new tab'); reload(); return; }
+      toast(r?.note || 'Connected. Pulling the last 30 days…'); setAdding(false); reload();
+    } catch (e) { toast(e?.message || 'Could not connect'); } finally { setBusy(null); }
   }
+  async function remove(x) {
+    if (x.phoneSource) await disconnectThroughPhone({ provider: x.provider, source: x.phoneSource });
+    await act('disconnectDevice', { id: x.id }, `${x.name} disconnected`); reload();
+  }
+  const viaLabel = (x) => `${providers.find((p) => p.id === x.provider)?.name || x.provider}${x.phoneSource ? ` from ${PHONE_SOURCE_NAME[x.phoneSource]}` : ''}`;
   return (
     <div className="stack">
       <Back to="profile" label="Profile" />
@@ -110,9 +133,9 @@ export function Devices() {
           {connected.map((x) => (
             <div key={x.id} className="item">
               <span className="ico" style={{ background: 'var(--tint-green)', color: 'var(--green)' }}><Icon name="watch" size={20} /></span>
-              <span style={{ flex: 1 }}><b className="small">{x.name}</b><div className="xs muted">Connected {x.connectedAt} · via {providers.find((p) => p.id === x.provider)?.name || x.provider}</div></span>
+              <span style={{ flex: 1 }}><b className="small">{x.name}</b><div className="xs muted">Connected {x.connectedAt} · via {viaLabel(x)}</div></span>
               {x.provider === 'simulated' && <SimBadge />}
-              <button className="link xs" style={{ color: 'var(--coral)' }} onClick={async () => { await act('disconnectDevice', { id: x.id }, `${x.name} disconnected`); reload(); }}>Remove</button>
+              <button className="link xs" style={{ color: 'var(--coral)' }} onClick={() => remove(x)}>Remove</button>
             </div>
           ))}
         </div>
@@ -121,21 +144,31 @@ export function Devices() {
       {!adding ? <Btn block kind="secondary" onClick={() => setAdding(true)}><Icon name="plus" size={18} />Connect a device</Btn> : (
         <div className="card rise">
           <h3>Choose a device</h3>
+          {real.length > 1 && (
+            <div style={{ margin: '4px 0 10px' }}>
+              <div className="xs muted" style={{ marginBottom: 6 }}>Connect through</div>
+              <Seg value={provider} options={real.map((p) => [p.id, p.name.replace(' (self-hosted)', '')])} onChange={pick} />
+            </div>
+          )}
           <div className="list">
-            {d.catalog.filter((c) => c.id !== 'phone' && !connected.find((x) => x.id === c.id)).map((c) => (
-              <button key={c.id} className="item" onClick={() => connect(c.id)}>
-                <span className="ico" style={{ background: 'var(--surface2)' }}><Icon name="watch" size={20} /></span>
-                <span style={{ flex: 1 }}><b className="small">{c.name}</b><div className="xs muted">{[c.stages && 'sleep stages', c.hrv && 'HRV', c.temp && 'temperature', c.vo2 && 'VO2 max'].filter(Boolean).join(' · ') || 'activity'}</div></span>
-                <Icon name="plus" size={18} />
-              </button>
-            ))}
+            {d.catalog.filter((c) => c.id !== 'phone' && !connected.find((x) => x.id === c.id)).map((c) => {
+              const src = provider !== 'simulated' ? phoneSourceFor(c.id) : null;
+              return (
+                <button key={c.id} className="item" disabled={!!busy} onClick={() => connect(c.id)}>
+                  <span className="ico" style={{ background: 'var(--surface2)' }}><Icon name="watch" size={20} /></span>
+                  <span style={{ flex: 1 }}><b className="small">{c.name}</b><div className="xs muted">{src ? `Read on this phone from ${PHONE_SOURCE_NAME[src]}` : [c.stages && 'sleep stages', c.hrv && 'HRV', c.temp && 'temperature', c.vo2 && 'VO2 max'].filter(Boolean).join(' · ') || 'activity'}</div></span>
+                  {busy === c.id ? <span className="xs muted">Connecting…</span> : <Icon name="plus" size={18} />}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
       <div className="card flat small">
         <b>Data connections</b>
         {providers.map((p) => <div key={p.id} className="kv"><span>{p.name}</span><b style={{ color: p.ready ? 'var(--green)' : 'var(--muted)' }}>{p.ready ? 'Ready' : 'Not set up'}</b></div>)}
-        <p className="xs muted" style={{ marginBottom: 0 }}>Open Wearables (self-hosted) and Junction plug in here. Until one is set up, devices use simulated data.</p>
+        {phone && <div className="kv"><span>This phone</span><b style={{ color: 'var(--green)' }}>{(phone.info.sources || []).map((s) => PHONE_SOURCE_NAME[s]).join(', ')}</b></div>}
+        <p className="xs muted" style={{ marginBottom: 0 }}>{phone ? 'Apple Watch (iPhone) and Galaxy or Pixel watches (Android) are read on this phone. Other brands sign in once in your browser.' : 'Open Wearables (self-hosted) and Junction plug in here. Until one is set up, devices use simulated data. Apple Watch and Galaxy Watch need the Health Track phone app.'}</p>
       </div>
       <p className="xs muted">When two sources record the same thing, we pick by quality: a ring for sleep and HRV, a watch for workouts and heart rate.</p>
     </div>

@@ -1,0 +1,30 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "local" },
+  "build": {
+    "base": {
+      "node": "22.12.0",
+      "env": { "HT_URL": "https://demoapp.myhealthtrack.ai" }
+    },
+    "test": {
+      "extends": "base",
+      "distribution": "internal",
+      "developmentClient": false,
+      "android": { "buildType": "apk" },
+      "ios": { "resourceClass": "m-medium" }
+    },
+    "dev": {
+      "extends": "base",
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": { "buildType": "apk" }
+    },
+    "testflight": {
+      "extends": "base",
+      "distribution": "store",
+      "ios": { "resourceClass": "m-medium" }
+    }
+  },
+  "submit": {
+    "testflight": { "ios": {} }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "healthtrack-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "prebuild": "expo prebuild --clean",
+    "test": "node --test tests/*.test.mjs",
+    "eas-build-post-install": "bash scripts/eas-build-post-install.sh",
+    "postinstall": "node scripts/build-open-wearables.js"
+  },
+  "dependencies": {
+    "@tryvital/vital-core-react-native": "6.0.5",
+    "@tryvital/vital-health-react-native": "6.0.5",
+    "expo": "~58.1.0",
+    "expo-build-properties": "~58.0.12",
+    "expo-constants": "~58.0.16",
+    "expo-dev-client": "~58.0.22",
+    "expo-status-bar": "~58.0.5",
+    "open-wearables": "github:the-momentum/open-wearables-react-native-sdk#d28baa2731d15b68b8ba7050b9aa0477f2df3897",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-webview": "14.0.1"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3"
+  }
+}

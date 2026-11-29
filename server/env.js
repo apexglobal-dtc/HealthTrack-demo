@@ -7,6 +7,9 @@ export const env = {
   model: process.env.HT_CLAUDE_MODEL || 'claude-sonnet-5-5',
   openWearablesUrl: process.env.OPEN_WEARABLES_URL || '',
   openWearablesKey: process.env.OPEN_WEARABLES_API_KEY || '',
+  openWearablesAppId: process.env.OPEN_WEARABLES_APP_ID || '',
+  openWearablesAppSecret: process.env.OPEN_WEARABLES_APP_SECRET || '',
+  openWearablesPublicUrl: process.env.OPEN_WEARABLES_PUBLIC_URL || '', // the address the phone uses, e.g. a tunnel URL
   junctionKey: process.env.JUNCTION_API_KEY || '',
   junctionEnv: process.env.JUNCTION_ENV || 'sandbox', // sandbox | production
   junctionRegion: process.env.JUNCTION_REGION || 'us',
