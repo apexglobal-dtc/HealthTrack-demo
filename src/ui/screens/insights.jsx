@@ -14,19 +14,15 @@ export function Insights() {
     <div className="stack">
       <div className="rise"><div className="eyebrow">Insights</div><h1 className="page">How you are doing</h1></div>
       <div className="rise" style={{ animationDelay: '.05s', borderRadius: 24, padding: 12, background: 'linear-gradient(140deg, var(--tint-violet), var(--tint-teal))', border: '1px solid var(--line)' }}>
-      <div className="row between" style={{ padding: '0 4px 10px' }}><b className="small">Today at a glance</b><span className="xs muted">Status and readiness</span></div>
-      <div className="grid2">
-        <button className="card tap" style={{ textAlign: 'left' }} onClick={() => go('status')}>
-          <div className="xs muted">Wellness Status</div>
-          <div className="num" style={{ fontSize: 34, fontWeight: 800 }}>{d.status ?? '--'}</div>
-          <Spark values={d.statusSeries.map((p) => p.v)} w={130} h={34} />
-          <div className="xs link" style={{ marginTop: 4 }}>How it is made</div>
-        </button>
-        <div className="card">
-          <div className="xs muted">Readiness to train</div>
-          <div className="num" style={{ fontSize: 34, fontWeight: 800 }}>{d.readiness ?? '--'}</div>
-          <div className="small">{d.readinessLine}</div>
-          <span className={`chip ${confColor(d.confidence)}`} style={{ marginTop: 6, fontSize: 11, padding: '2px 8px' }}>{d.confidence}</span>
+      <div className="card">
+        <h3 style={{ margin: 0 }}>This week vs your normal</h3>
+        <p className="small muted" style={{ margin: '6px 0 10px' }}>{d.week.line}</p>
+        <div className="row wrap" style={{ gap: 6 }}>
+          {d.week.moved.map((m) => <span key={m.key} className={`chip ${m.word === 'Higher' ? 'green' : m.word === 'Lower' ? 'amber' : ''}`}>{m.arrow} {m.name}</span>)}
+        </div>
+        <div className="row between" style={{ marginTop: 12 }}>
+          <span className="xs muted">{d.trainingToday ? `Training today: ${d.trainingToday}` : ''}</span>
+          <button className="link xs" onClick={() => go('status')}>How today's status is made</button>
         </div>
       </div>
       </div>
@@ -42,7 +38,7 @@ export function Insights() {
                 <span className="badge">{tl.source}</span>
               </div>
               <span className="small muted">{tl.name}</span>
-              <div className="row" style={{ alignItems: 'baseline', gap: 6 }}><b className="num" style={{ fontSize: 26 }}>{tl.score ?? '--'}</b></div>
+              <div className="row" style={{ alignItems: 'baseline', gap: 6 }}>{tl.trend ? <b style={{ fontSize: 22 }}>{tl.trend.arrow} {tl.trend.word}</b> : <b className="num" style={{ fontSize: 26 }}>{tl.score ?? '--'}</b>}</div>
               <div className="progressbar"><i style={{ width: `${tl.score ?? 0}%`, background: P.color }} /></div>
               <span className="xs muted">{tl.detail}</span>
             </button>
@@ -100,7 +96,7 @@ export function StatusExplained() {
             <div key={r.key} className="item" style={{ alignItems: 'flex-start' }}>
               <span className="ico" style={{ background: PILLAR[r.key].tint, color: PILLAR[r.key].color }}><Icon name={PILLAR[r.key].icon} /></span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="row between"><b>{r.name}</b><span className="num"><b>{r.score ?? '--'}</b> <span className="xs muted" title="This tracker's share of your status">counts {Math.round(r.eff * 100)}%</span></span></div>
+                <div className="row between"><b>{r.name}</b><span className="num"><b>{r.score ?? '--'}</b> <span className="xs muted" title="Effective weight (bar width) and points this tracker adds to your status">weight {Math.round(r.effPct)}% · adds {r.contrib} pts</span></span></div>
                 <div className="xs muted">{r.driver}</div>
                 {r.eff < r.w && <div className="xs" style={{ color: 'var(--amber)' }}>Counts {Math.round(r.eff * 100)}% instead of {Math.round(r.w * 100)}% because data is partial</div>}
               </div>

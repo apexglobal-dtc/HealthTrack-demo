@@ -394,10 +394,10 @@ export function CareTeam() {
 
 function ShareEditor({ role, share, cats, onSave, onStop }) {
   const [s, setS] = useState(share);
-  const allowed = role.groupOnly ? ['activity'] : role.asks;
+  const allowed = role.groupOnly ? ['activity'] : [...role.asks, ...(role.optional || [])];
   return (
     <div style={{ marginTop: 8 }}>
-      {allowed.map((k) => <div key={k} className="row between" style={{ padding: '6px 0' }}><span className="small">{cats[k].label}</span><Toggle on={!!s[k]} label={cats[k].label} onChange={(v) => setS({ ...s, [k]: v })} /></div>)}
+      {allowed.map((k) => <div key={k} className="row between" style={{ padding: '6px 0' }}><span className="small">{cats[k].label}{role.optional?.includes(k) ? <span className="xs muted"> (optional)</span> : ''}</span><Toggle on={!!s[k]} label={cats[k].label} onChange={(v) => setS({ ...s, [k]: v })} /></div>)}
       <div className="row" style={{ gap: 8, marginTop: 8 }}>
         <Btn sm onClick={() => onSave(s)}>Save</Btn>
         <Btn sm kind="secondary" onClick={onStop}>Stop sharing</Btn>
@@ -413,7 +413,7 @@ export function CareJoin() {
   if (error) return <div className="stack"><Back to="care-team" /><ErrorBox error={error} /><Btn kind="secondary" onClick={() => go('care-team')}>Try another code</Btn></div>;
   if (!r) return <Loading />;
   const share = s || r.suggested;
-  const allowed = r.groupOnly ? ['activity'] : r.asks;
+  const allowed = r.groupOnly ? ['activity'] : [...r.asks, ...(r.optional || [])];
   return (
     <div className="stack">
       <div className="rise"><div className="eyebrow">Share with {r.label.toLowerCase()}</div><h1 className="page">{r.person.name}</h1><div className="small muted">{r.person.credentials} · {r.person.org}</div></div>

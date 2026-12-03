@@ -275,7 +275,8 @@ export function Onboarding({ onDone, edit }) {
               <div className="card flat rise" style={{ marginTop: 14 }}>
                 <div className="field"><label htmlFor="ob-len">Typical cycle length (days)</label><input id="ob-len" className="input" inputMode="numeric" value={ob.typicalLength} onChange={(e) => set('typicalLength', Number(e.target.value) || '')} /></div>
                 <div className="field" style={{ marginTop: 12 }}><label>Where to keep cycle data</label>
-                  <Seg value={ob.cycleStorage} onChange={(v) => set('cycleStorage', v)} options={[['device', 'This device only'], ['cloud', 'Encrypted cloud']]} /></div>
+                  <Seg value={ob.cycleStorage} onChange={(v) => set('cycleStorage', v)} options={[['device', 'On this phone only'], ['cloud', 'Encrypted sync']]} />
+                  <p className="xs muted" style={{ marginTop: 6 }}>{ob.cycleStorage === 'cloud' ? 'Also lets Recovery, your One Thing and Genie take your cycle into account. Never shared with anyone.' : 'Tracking and period predictions only. Nothing about your cycle leaves this phone. Never shared with anyone.'}</p></div>
                 <p className="xs muted" style={{ marginTop: 8 }}>You can delete all cycle data in one tap at any time. In the demo we add a few simulated past periods so predictions show.</p>
               </div>
             )}
@@ -332,7 +333,7 @@ export function CheckinFields({ value, onChange, phoneOnly, showSleep = true }) 
         </div>
       )}
       {phoneOnly && (
-        <div className="field"><label htmlFor="ci-h">Hours slept: <span style={{ color: 'var(--violet)' }}>{value.sleepHours} h</span></label>
+        <div className="field"><label htmlFor="ci-h">How long did you sleep? <span style={{ color: 'var(--violet)' }}>{value.sleepHours} h</span></label>
           <input id="ci-h" type="range" min="3" max="11" step="0.25" value={value.sleepHours || 7} onChange={(e) => set('sleepHours', Number(e.target.value))} style={{ accentColor: 'var(--violet)' }} /></div>
       )}
       <button className={`chip select ${value.flags?.includes('unwell') ? 'on' : ''}`} style={{ alignSelf: 'flex-start' }} onClick={() => set('flags', value.flags?.includes('unwell') ? [] : ['unwell'])} aria-pressed={!!value.flags?.includes('unwell')}>🤒 I feel unwell today</button>

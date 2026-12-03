@@ -34,7 +34,7 @@ export const PRO_ROLES = {
     id: 'coach', label: 'Sports coach', product: 'Health Track 2.0', tier: 'Teams and clubs', status: 'preview',
     person: { name: 'Alex Rivera', credentials: 'CSCS', initials: 'AR', org: 'Riverside FC Academy, U19' },
     email: 'alex.rivera@riversidefc.example', code: 'COACH-2048', route: 'pro-coach', icon: 'dumbbell', color: 'var(--teal)', tint: 'var(--tint-teal)',
-    asks: ['activity'], never: ['food logs unless shared', 'weight unless shared', 'labs', 'cycle data, ever', 'Health Genie chats'],
+    asks: ['activity'], optional: ['food', 'body'], never: ['food logs unless shared', 'weight unless shared', 'labs', 'cycle data, ever', 'Health Genie chats'],
     pitch: 'Fewer injuries and better sessions: the coach sees who is ready, who is overloaded and who slept badly, before training starts.',
     actions: ['Set each athlete\'s next session (Push, As planned, Lighter, Rest)', 'Team announcements', 'Notes per athlete'],
     alerts: ['Training load rising too fast (ACWR over 1.5)', 'Low readiness', 'Short sleep', 'Missed check-ins'],
@@ -53,7 +53,7 @@ export const PRO_ROLES = {
     id: 'provider', label: 'Healthcare provider', product: 'Health Track 3.0', tier: 'Provider network', status: 'preview',
     person: { name: 'Dr. Sam Patel', credentials: 'MD, Internal Medicine', initials: 'SP', org: 'Lakeside Family Clinic' },
     email: 's.patel@lakesideclinic.example', code: 'CLINIC-7731', route: 'pro-provider', icon: 'heart', color: 'var(--coral)', tint: 'var(--tint-coral)',
-    asks: ['body', 'activity', 'labs'], never: ['food photos unless shared', 'Health Genie chats', 'cycle data, ever'],
+    asks: ['body', 'activity', 'labs'], optional: ['food'], never: ['food photos unless shared', 'Health Genie chats', 'cycle data, ever'],
     pitch: 'The months between appointments, summarised: trends, care gaps and lab changes, with a one-tap referral to a dietitian.',
     actions: ['Care-plan notes', 'Order follow-up labs (demo)', 'Refer to a Health Track dietitian', 'Visit summary for the record'],
     alerts: ['Lab value rising (HbA1c, LDL)', 'Lab follow-up overdue', 'Resting heart rate trending up', 'Unplanned weight change'],
@@ -62,10 +62,13 @@ export const PRO_ROLES = {
 
 export const roleByCode = (code) => Object.values(PRO_ROLES).find((r) => r.code.toLowerCase() === String(code || '').trim().toLowerCase()) || null;
 
+// The sharing table in PRD section 10: 'asks' start on (the member can turn them off),
+// 'optional' start off (opt-in), anything else can never be switched on.
+export const shareable = (role) => { const r = PRO_ROLES[role]; return r.groupOnly ? ['activity'] : [...r.asks, ...(r.optional || [])]; };
 export function cleanShare(role, share = {}) {
-  const r = PRO_ROLES[role];
+  const ok = shareable(role);
   const out = {};
-  for (const k of Object.keys(SHARE)) out[k] = !!share[k] && r.asks.includes(k);
+  for (const k of Object.keys(SHARE)) out[k] = !!share[k] && ok.includes(k);
   return out;
 }
 export const defaultShare = (role) => Object.fromEntries(Object.keys(SHARE).map((k) => [k, PRO_ROLES[role].asks.includes(k)]));

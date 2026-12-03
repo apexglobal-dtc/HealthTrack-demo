@@ -320,13 +320,13 @@ export function fuse({ sleep, recovery, activity, nutrition, hydration, illness,
     nutrition: nutrition?.score, hydration: hydration?.score,
   };
   const RAW = TW > 0 ? sum(Object.keys(e).map((k) => e[k] * (scores[k] || 0))) / TW : null; // F7.3
-  let CAP = 100, capReason = null; // F7.4
-  if (illness) { CAP = 49; capReason = 'You told us you feel unwell, so today is a Recover day.'; }
+  let CAP = 100, capReason = null, capKind = null; // F7.4
+  if (illness) { CAP = 49; capKind = 'illness'; capReason = 'You told us you feel unwell, so today is a Recover day.'; }
   else if (wearable && z != null && z < -2 && delta != null && delta >= 7) {
-    CAP = 59; capReason = 'HRV is well below your normal and resting heart rate is 7+ bpm above it.';
-  } else if (tstH != null && tstH < 4) { CAP = 59; capReason = 'Under 4 hours of sleep caps today at 59.'; }
+    CAP = 59; capKind = 'hrv'; capReason = 'HRV is well below your normal and resting heart rate is 7+ bpm above it.';
+  } else if (tstH != null && tstH < 4) { CAP = 59; capKind = 'sleep'; capReason = 'Under 4 hours of sleep caps today at 59.'; }
   const WS = eligible && RAW != null ? round(Math.min(RAW, CAP)) : null; // F7.5
-  return { e, TW: round(TW, 3), RAW: RAW == null ? null : round(RAW, 1), CAP, capReason, capped: RAW != null && RAW > CAP, eligible, WS };
+  return { e, TW: round(TW, 3), RAW: RAW == null ? null : round(RAW, 1), CAP, capReason, capKind, capped: RAW != null && RAW > CAP, eligible, WS };
 }
 
 export function readiness(sleep, recovery, LB) {

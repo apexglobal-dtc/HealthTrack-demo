@@ -183,7 +183,7 @@ export function buildCheckins(f, nowMin) {
     adv.push({ kind: 'Also today', icon: 'info', text: other.join(' ') });
     const since = [];
     if (tst != null) since.push({ icon: 'moon', text: `Slept ${fmtHours(tst)} against a need of ${fmtHours(f.sleepNeed)}` });
-    if (f.readiness != null) since.push({ icon: 'heart', text: `Readiness to train ${f.readiness} of 100` });
+    if (f.readiness != null) since.push({ icon: 'heart', text: `Readiness for training: ${f.readiness >= 75 ? 'high' : f.readiness >= 60 ? 'normal' : f.readiness >= 50 ? 'a little low' : 'low, so rest comes first'}` });
     cards.push({ ...CHECKIN_TIMES[0], headline: tst != null && tst < f.sleepNeed - 0.75 ? 'Short night. Go easy and eat a proper breakfast.' : 'Good morning. Here is how to start the day.', since, sinceTitle: 'Overnight', advice: adv, ask: { meal: 'Breakfast', done: has(f, 'Breakfast'), text: 'Snap your breakfast so we can tune lunch' } });
   }
 

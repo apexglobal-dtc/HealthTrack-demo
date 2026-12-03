@@ -11,7 +11,7 @@ import {
 } from '../engine/wellness.js';
 import { cycleContext, SYMPTOMS } from '../engine/cycle.js';
 import { chooseOneThing, habitState, actionById, fill } from '../engine/onething.js';
-import { sessionVerdict, nextLoad, EXERCISES, SPLITS, buildPlan } from '../engine/fitness.js';
+import { sessionVerdict, trainingGate, nextLoad, EXERCISES, SPLITS, buildPlan } from '../engine/fitness.js';
 import { deviceById } from '../engine/simulate.js';
 import { FOODS } from '../engine/foods.js';
 
@@ -101,11 +101,14 @@ export function computeCore(data, wear, date) {
   const wearNights = nights.filter((n) => n.hrv);
   const isTeen = ageFrom(p.dob, date) < 18;
   const cyc = cycleContext(data.cycle, nights, date, isTeen);
+  // Decision C (PRD 6.4, F8.16): 'On this phone only' = tracking and predictions only. Phase-aware
+  // Recovery, symptom-aware One Thing and Genie's cycle context need encrypted sync.
+  const cycLinked = !!cyc.enabled && data.cycle?.storage === 'cloud';
   const night = nights.find((n) => n.date === date);
   const N = sleepNeed(p, nights, date);
   const sleep = sleepScore({ night, priorNights: nights.filter((n) => n.date < date), N: N.N, rating: checkin?.sleepQuality });
   const base = recoveryBaselines(wearNights, date);
-  const recovery = recoveryScore({ base, checkin, wearable: hasWearable && !!night?.hrv, cycleAdj: cyc.adj, nightsWithHrv: wearNights.length });
+  const recovery = recoveryScore({ base, checkin, wearable: hasWearable && !!night?.hrv, cycleAdj: cycLinked ? cyc.adj : null, nightsWithHrv: wearNights.length });
   const hasSteps = Object.keys(stepsByDate).some((d) => d < date && daysBetween(d, date) <= 2);
   const activity = activityScore({ profile: p, stepsByDate, workouts, today: date, hasSteps });
   const steps14 = [];
@@ -130,7 +133,7 @@ export function computeCore(data, wear, date) {
   // Targets built on an estimated weight cannot be High confidence.
   const conf = bodyBasis(p).weightEstimated && conf0 === 'High' ? 'Medium' : conf0;
   return {
-    date, asm, day, checkin, hasWearable, cyc, night, N, sleep, base, recovery, activity, en, bed, nutrition, wt, fluid, hydration,
+    date, asm, day, checkin, hasWearable, cyc, cycLinked, night, N, sleep, base, recovery, activity, en, bed, nutrition, wt, fluid, hydration,
     fused, lb, ready, conf, hm, illness, body, wtRange,
     band: fused.WS != null ? bandFor(fused.WS) : null,
   };
@@ -228,12 +231,21 @@ export function nextTrainingDay(data, date) {
   return addDays(date, 2);
 }
 
+export function gateFor(data, c) {
+  const age = ageFrom(data.profile?.dob, c.date);
+  return trainingGate({
+    capKind: c.fused.capKind, readiness: c.ready, pregnant: !!data.profile?.pregnant,
+    teen: age != null && age < 18, screenFlag: !!data.profile?.screenFlag,
+  });
+}
+
 export function todaysSession(data, c) {
   const planned = todaysPlanned(data, c.date);
-  const v = sessionVerdict(c.ready, c.fused.capped || (c.band?.name === 'Recover'));
-  const override = data.train.overrides?.[c.date];
+  const v = sessionVerdict(c.ready, gateFor(data, c));
+  const saved = data.train.overrides?.[c.date];
+  const override = saved && v.allowed.includes(saved.code) ? saved : null; // an override never beats the gate
   if (!planned) {
-    return { rest: true, title: 'Rest day', subtitle: 'A 20-minute walk keeps you moving', verdict: v, plan: data.train.plan || null };
+    return { rest: true, unplanned: true, title: 'Rest day', subtitle: 'A 20-minute walk keeps you moving', verdict: v, plan: data.train.plan || null };
   }
   const sets = data.train.sets || [];
   const exercises = planned.exercises.map((e) => {
@@ -266,7 +278,8 @@ export function buildToday(data, wear, date, history) {
   const pillars = { sleep: c.sleep, recovery: c.recovery, activity: c.activity, nutrition: c.nutrition, hydration: c.hydration };
   const ot = chooseOneThing({
     pillars, e: c.fused.e.sleep !== undefined ? { ...WEIGHTS, ...Object.fromEntries(Object.entries(c.fused.e).map(([k, v]) => [k, v || WEIGHTS[k]])) } : WEIGHTS,
-    band: c.band?.name, readiness: c.ready, profile: data.profile, cycle: c.cyc, history, today: date, facts, fitnessGoal: data.train.plan?.goal,
+    band: c.band?.name, readiness: c.ready, profile: data.profile, cycle: c.cycLinked ? c.cyc : { enabled: false }, history, today: date, facts, fitnessGoal: data.train.plan?.goal,
+    gate: gateFor(data, c),
   });
   // Previous 7 days of status for "vs avg"
   const prev = [];

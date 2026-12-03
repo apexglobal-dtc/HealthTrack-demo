@@ -149,7 +149,7 @@ export function habitState(history, today) {
   return { focus: focusDetail, graduated, backOff, skips7: skips7.length, keepDoing };
 }
 
-export function chooseOneThing({ pillars, e, band, readiness, profile, cycle, history, today, facts, fitnessGoal }) {
+export function chooseOneThing({ pillars, e, band, readiness, profile, cycle, history, today, facts, fitnessGoal, gate = null }) {
   // F9.1 gaps
   const gaps = {};
   for (const c of Object.keys(e)) {
@@ -157,7 +157,8 @@ export function chooseOneThing({ pillars, e, band, readiness, profile, cycle, hi
     gaps[c] = s == null ? 0 : Math.max(0, 80 - s) * e[c];
   }
   const state = habitState(history, today);
-  const lowDay = band === 'Recover' || (readiness != null && readiness < 50);
+  // Training gate (F12.24): any capped day, or Readiness under 50, removes hard actions.
+  const lowDay = band === 'Recover' || (readiness != null && readiness < 50) || !!gate?.rest;
   const candidates = [];
   for (const a of ACTIONS) {
     // F9.2 candidates
@@ -168,7 +169,7 @@ export function chooseOneThing({ pillars, e, band, readiness, profile, cycle, hi
     if (a.needsFitness && !fitnessGoal) continue;
     if (!a.cycleCare && !(gaps[a.pillar] > 0) && state.focus?.actionId !== a.id) continue;
     // F9.3 filters
-    if (a.effort === 'high' && lowDay) continue;
+    if (a.effort === 'high' && (lowDay || gate?.noPush)) continue;
     if (a.id === 'eat-enough' && !(facts.underEating)) continue;
     if (profile.edFlag && ['eat-enough', 'log-meals'].includes(a.id)) continue;
     if (profile.pregnant && a.effort === 'high') continue;
