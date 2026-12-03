@@ -30,7 +30,7 @@ export function Welcome({ onSignUp, onSignIn, onDemo, onPro }) {
         <div className="float-chip" style={{ bottom: 30, right: 30, animationDelay: '.24s, 1.8s' }}><span className="ico" style={{ width: 32, height: 32, background: '#DDF1F6', color: '#1BA7C9' }}><Icon name="drop" size={18} /></span><span style={{ color: '#4A6175' }}>Hydration</span><b>2.5 L</b></div>
       </div>
       <div style={{ padding: '6px 24px 28px' }} className="rise">
-        <h1 style={{ fontSize: 38, lineHeight: 1.05, margin: 0, letterSpacing: '-.03em', fontWeight: 800 }}>Welcome<br />to <span className="gradtext">HealthTrack</span></h1>
+        <h1 style={{ fontSize: 38, lineHeight: 1.05, margin: 0, letterSpacing: '-.03em', fontWeight: 800 }}>Welcome<br />to <span className="gradtext">Health Track</span></h1>
         <p style={{ color: '#4A6175', fontSize: 17, margin: '10px 0 18px' }}>Your wellness, in one place.</p>
         <button className="btn primary block" onClick={onSignUp} style={{ height: 56, borderRadius: 99 }}>Sign up</button>
         <button className="btn block" onClick={onSignIn} style={{ marginTop: 10, height: 56, borderRadius: 99, background: '#fff', color: '#163C82' }}>Sign in</button>
@@ -47,11 +47,11 @@ export function Trial({ onContinue, onBack }) {
   const benefits = ['Your daily Wellness Status and One Thing', 'Health Genie, your coach in your pocket', 'Photo food logging with honest ranges', 'Training plans that flex with your readiness', 'Cycle-aware recovery (optional)', 'Lab report reading and Foundation score'];
   return (
     <div className="scroll noNav" style={{ paddingTop: 50 }}>
-      <button className="close-x" aria-label="Close" onClick={onBack}><Icon name="x" size={18} /></button>
+      {onBack && <button className="close-x" aria-label="Close" onClick={onBack}><Icon name="x" size={18} /></button>}
       <div className="rise">
-        <span className="chip violet" style={{ marginTop: 8 }}>30 days free</span>
+        <span className="chip violet" style={{ marginTop: 8 }}>Health Track Plus · 30 days free</span>
         <h1 className="page" style={{ marginTop: 12 }}>Start your 30-day free trial</h1>
-        <p className="muted">Full access to everything. Nothing is charged until the trial ends, and we remind you 2 days before.</p>
+        <p className="muted">You have seen your first status. Health Track Plus gives you everything, free for 30 days. Nothing is charged until the trial ends, and we remind you 3 days before.</p>
         <div className="col" style={{ margin: '16px 0' }}>
           {benefits.map((b) => <div key={b} className="row"><span className="ico" style={{ width: 28, height: 28, borderRadius: 99, background: 'var(--tint-green)', color: 'var(--green)' }}><Icon name="check" size={16} /></span><span>{b}</span></div>)}
         </div>

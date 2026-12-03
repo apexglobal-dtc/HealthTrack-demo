@@ -6,6 +6,7 @@
 //   coach      HT 2.0  B2B: sports clubs, schools and colleges, personal coaches
 //   employer   HT 2.0  B2B: corporate wellness programs (group totals only, never one person's data)
 //   provider   HT 3.0  Provider network: clinics and physicians
+import { bodyBasis } from './util.js';
 
 const round = (x, d = 0) => { const f = 10 ** d; return Math.round(x * f) / f; };
 
@@ -15,15 +16,16 @@ export const SHARE = {
   body: { label: 'Weight and body measurements', icon: 'ruler' },
   activity: { label: 'Sleep, activity, readiness and workouts', icon: 'pulse' },
   labs: { label: 'Lab results', icon: 'file' },
-  cycle: { label: 'Cycle tracking', icon: 'calendar' },
 };
+// Cycle data is never on this list. It is never shared with any professional, team or employer,
+// under any setting (PRD CYC-09). Do not add it back.
 
 export const PRO_ROLES = {
   dietitian: {
     id: 'dietitian', label: 'Registered dietitian', product: 'Health Track 1.0', tier: 'Plus + Dietitian', status: 'live',
     person: { name: 'Dana Lee', credentials: 'RDN, LD', initials: 'DL', org: 'Health Track Dietitian Network' },
     email: 'dana.lee@pro.myhealthtrack.ai', code: 'RD-DANA', route: 'rd', icon: 'leaf', color: 'var(--green)', tint: 'var(--tint-green)',
-    asks: ['food', 'body', 'activity', 'labs'], never: ['cycle details unless shared', 'Health Genie chats', 'location'],
+    asks: ['food', 'body', 'activity', 'labs'], never: ['cycle data, ever', 'Health Genie chats', 'location'],
     pitch: 'One-to-one nutrition care between visits: the dietitian sets the plan, the app carries it out every day.',
     actions: ['Set protein, calorie floor, pace and recipes to avoid', 'Private visit notes', 'Two-way messages'],
     alerts: ['Low food logging', 'Losing weight too fast', 'Protein or fiber low', 'Eating below the calorie floor', 'Labs outside the optimal range'],
@@ -32,7 +34,7 @@ export const PRO_ROLES = {
     id: 'coach', label: 'Sports coach', product: 'Health Track 2.0', tier: 'Teams and clubs', status: 'preview',
     person: { name: 'Alex Rivera', credentials: 'CSCS', initials: 'AR', org: 'Riverside FC Academy, U19' },
     email: 'alex.rivera@riversidefc.example', code: 'COACH-2048', route: 'pro-coach', icon: 'dumbbell', color: 'var(--teal)', tint: 'var(--tint-teal)',
-    asks: ['activity'], never: ['food logs unless shared', 'weight unless shared', 'labs', 'cycle details (only "available" or "modify")', 'Health Genie chats'],
+    asks: ['activity'], never: ['food logs unless shared', 'weight unless shared', 'labs', 'cycle data, ever', 'Health Genie chats'],
     pitch: 'Fewer injuries and better sessions: the coach sees who is ready, who is overloaded and who slept badly, before training starts.',
     actions: ['Set each athlete\'s next session (Push, As planned, Lighter, Rest)', 'Team announcements', 'Notes per athlete'],
     alerts: ['Training load rising too fast (ACWR over 1.5)', 'Low readiness', 'Short sleep', 'Missed check-ins'],
@@ -41,8 +43,8 @@ export const PRO_ROLES = {
     id: 'employer', label: 'Corporate wellness lead', product: 'Health Track 2.0', tier: 'Corporate wellness', status: 'preview',
     person: { name: 'Morgan Chen', credentials: 'Wellbeing lead', initials: 'MC', org: 'Northwind Logistics' },
     email: 'morgan.chen@northwind.example', code: 'NORTHWIND', route: 'pro-employer', icon: 'users', color: 'var(--violet)', tint: 'var(--tint-violet)',
-    asks: ['activity'], groupOnly: true, minGroup: 10,
-    never: ['any one person\'s data', 'names next to any health number', 'food, weight, labs or cycle', 'groups smaller than 10 people'],
+    asks: ['activity'], groupOnly: true, minGroup: 20,
+    never: ['any one person\'s data', 'names next to any health number', 'food, weight, labs or cycle data', 'groups smaller than 20 people'],
     pitch: 'A healthier workforce the employer can measure without ever seeing one person\'s health data.',
     actions: ['Launch team challenges', 'Program announcements', 'Benefits and resources'],
     alerts: ['Sleep falling across a department', 'Stress rising during busy weeks', 'Engagement dropping'],
@@ -51,7 +53,7 @@ export const PRO_ROLES = {
     id: 'provider', label: 'Healthcare provider', product: 'Health Track 3.0', tier: 'Provider network', status: 'preview',
     person: { name: 'Dr. Sam Patel', credentials: 'MD, Internal Medicine', initials: 'SP', org: 'Lakeside Family Clinic' },
     email: 's.patel@lakesideclinic.example', code: 'CLINIC-7731', route: 'pro-provider', icon: 'heart', color: 'var(--coral)', tint: 'var(--tint-coral)',
-    asks: ['body', 'activity', 'labs'], never: ['food photos unless shared', 'Health Genie chats', 'cycle details unless shared'],
+    asks: ['body', 'activity', 'labs'], never: ['food photos unless shared', 'Health Genie chats', 'cycle data, ever'],
     pitch: 'The months between appointments, summarised: trends, care gaps and lab changes, with a one-tap referral to a dietitian.',
     actions: ['Care-plan notes', 'Order follow-up labs (demo)', 'Refer to a Health Track dietitian', 'Visit summary for the record'],
     alerts: ['Lab value rising (HbA1c, LDL)', 'Lab follow-up overdue', 'Resting heart rate trending up', 'Unplanned weight change'],
@@ -63,7 +65,7 @@ export const roleByCode = (code) => Object.values(PRO_ROLES).find((r) => r.code.
 export function cleanShare(role, share = {}) {
   const r = PRO_ROLES[role];
   const out = {};
-  for (const k of Object.keys(SHARE)) out[k] = !!share[k] && (r.asks.includes(k) || (k === 'cycle' && !r.groupOnly));
+  for (const k of Object.keys(SHARE)) out[k] = !!share[k] && r.asks.includes(k);
   return out;
 }
 export const defaultShare = (role) => Object.fromEntries(Object.keys(SHARE).map((k) => [k, PRO_ROLES[role].asks.includes(k)]));
@@ -112,7 +114,7 @@ export function employerProgram(liveJoined) {
   ];
   const enrolled = depts.reduce((a, d) => a + d.enrolled, 0) + (liveJoined ? 1 : 0);
   const eligible = 412;
-  const shown = depts.map((d) => (d.enrolled < 10 ? { name: d.name, enrolled: d.enrolled, hidden: true } : d));
+  const shown = depts.map((d) => (d.enrolled < PRO_ROLES.employer.minGroup ? { name: d.name, enrolled: d.enrolled, hidden: true } : d));
   const wavg = (k) => round(depts.reduce((a, d) => a + d[k] * d.enrolled, 0) / depts.reduce((a, d) => a + d.enrolled, 0), k === 'steps' ? 0 : 1);
   return {
     org: PRO_ROLES.employer.person.org, eligible, enrolled, enrollRate: round((enrolled / eligible) * 100), activeRate: round(wavg('active') * 100),
@@ -144,7 +146,7 @@ export function providerAlerts(p) {
   }
   if (p.labsMonthsAgo != null && p.labsMonthsAgo >= 12) out.push({ level: 'warn', key: 'overdue', text: `Last labs ${p.labsMonthsAgo} months ago, follow-up due` });
   if (p.rhrTrend != null && p.rhrTrend >= 5) out.push({ level: 'warn', key: 'rhr', text: `Resting heart rate up ${p.rhrTrend} bpm over 30 days` });
-  if (p.weightChange90 != null && Math.abs(p.weightChange90) >= 0.05 * (p.weightKg || 70)) out.push({ level: 'info', key: 'weight', text: `Weight ${p.weightChange90 < 0 ? 'down' : 'up'} ${Math.abs(p.weightChange90)} kg in 90 days` });
+  if (p.weightChange90 != null && Math.abs(p.weightChange90) >= 0.05 * bodyBasis(p).kg) out.push({ level: 'info', key: 'weight', text: `Weight ${p.weightChange90 < 0 ? 'down' : 'up'} ${Math.abs(p.weightChange90)} kg in 90 days` });
   if (p.sleepAvg != null && p.sleepAvg < 6.5) out.push({ level: 'info', key: 'sleep', text: `Sleeping ${p.sleepAvg} h a night on average` });
   return out;
 }

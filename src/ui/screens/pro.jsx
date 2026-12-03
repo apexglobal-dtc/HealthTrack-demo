@@ -138,7 +138,7 @@ export function CoachDashboard() {
           <div className="xs muted" style={{ marginTop: 8 }}>Athletes see it on their Care team page.</div>
         </div>
       </div>
-      <p className="xs muted">Coaches see sleep, readiness, training load and check-ins only. Food, weight, labs and cycle details stay private unless an athlete chooses to share them. For athletes under 18, a parent or guardian approves sharing.</p>
+      <p className="xs muted">Coaches see sleep, readiness, training load and check-ins only. Food, weight and labs stay private unless an athlete chooses to share them. Cycle data is never shared. For athletes under 18, a parent or guardian approves sharing.</p>
     </div>
   );
 }
@@ -394,7 +394,7 @@ export function CareTeam() {
 
 function ShareEditor({ role, share, cats, onSave, onStop }) {
   const [s, setS] = useState(share);
-  const allowed = role.groupOnly ? ['activity'] : [...role.asks, 'cycle'];
+  const allowed = role.groupOnly ? ['activity'] : role.asks;
   return (
     <div style={{ marginTop: 8 }}>
       {allowed.map((k) => <div key={k} className="row between" style={{ padding: '6px 0' }}><span className="small">{cats[k].label}</span><Toggle on={!!s[k]} label={cats[k].label} onChange={(v) => setS({ ...s, [k]: v })} /></div>)}
@@ -413,7 +413,7 @@ export function CareJoin() {
   if (error) return <div className="stack"><Back to="care-team" /><ErrorBox error={error} /><Btn kind="secondary" onClick={() => go('care-team')}>Try another code</Btn></div>;
   if (!r) return <Loading />;
   const share = s || r.suggested;
-  const allowed = r.groupOnly ? ['activity'] : [...r.asks, 'cycle'];
+  const allowed = r.groupOnly ? ['activity'] : r.asks;
   return (
     <div className="stack">
       <div className="rise"><div className="eyebrow">Share with {r.label.toLowerCase()}</div><h1 className="page">{r.person.name}</h1><div className="small muted">{r.person.credentials} · {r.person.org}</div></div>

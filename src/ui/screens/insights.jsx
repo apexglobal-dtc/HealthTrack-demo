@@ -227,7 +227,7 @@ export function Nutrition() {
   return (
     <div className="stack">
       <Back to="insights" />
-      <h1 className="page">Food and water</h1>
+      <h1 className="page">Fuel and water</h1>
       <div className="card">
         <div className="row between">
           <div>
@@ -284,6 +284,7 @@ export function Nutrition() {
       </div>
       <div className="card">
         <h3>Protein, last 7 days</h3>
+        {tg.proteinRange && <div className="xs muted" style={{ marginBottom: 6 }}>Target about {tg.proteinRange[0]}–{tg.proteinRange[1]} g (estimated). <button className="link xs" onClick={() => go('setup', { only: ['about'], back: 'nutrition' })}>Add your weight</button> for a personal target.</div>}
         <CapsuleBars items={d.days7.map((x) => ({ label: dayName(x.date).slice(0, 1), v: x.protein }))} target={tg.protein} fmt={(v) => `${v ?? 0} g`} />
       </div>
       <p className="xs muted">Calories are shown as ranges because photos and portions are estimates. Food values from USDA FoodData Central (rounded).</p>
@@ -368,7 +369,7 @@ export function Deficit() {
   const u = d.units;
   const unit = u === 'imperial' ? 'lb' : 'kg';
   const show = (kg) => (kg == null ? '' : u === 'imperial' ? toLb(kg) : kg);
-  if (d.hidden) return <div className="stack"><Back to="nutrition" label="Food" /><h1 className="page">Calorie deficit</h1><div className="card"><p className="small">{d.reason}</p></div></div>;
+  if (d.hidden) return <div className="stack"><Back to="nutrition" label="Fuel" /><h1 className="page">Calorie deficit</h1><div className="card"><p className="small">{d.reason}</p></div></div>;
   const sel = pace || d.pace;
   const opt = d.paces.find((x) => x.id === sel) || d.paces[0];
   const tgt = target ?? (d.targetKg != null ? show(d.targetKg) : '');
@@ -391,7 +392,7 @@ export function Deficit() {
   const eatenPct = Math.min(100, (d.today.kcal / Math.max(1, ef.target)) * 100);
   return (
     <div className="stack">
-      <Back to="nutrition" label="Food" />
+      <Back to="nutrition" label="Fuel" />
       <div className="rise"><div className="eyebrow">Nutrition</div><h1 className="page">Calorie deficit</h1></div>
 
       {d.paused && <div className="notice info"><Icon name="info" /><div>{d.pausedReason}</div></div>}

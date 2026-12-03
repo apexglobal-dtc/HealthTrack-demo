@@ -13,7 +13,7 @@ export function MealPlanCard() {
   return (
     <button className="card tap" style={{ textAlign: 'left', background: 'linear-gradient(150deg, var(--tint-amber), transparent 70%), var(--glass)' }} onClick={() => go('mealplan')}>
       <div className="row between"><b>Today's meal plan</b><Icon name="chev" /></div>
-      <div className="xs muted" style={{ marginTop: 2 }}>{d.showCalories ? `${d.goal.kcal.toLocaleString()} kcal · ` : ''}{d.goal.protein} g protein, planned for {d.masterGoal}</div>
+      <div className="xs muted" style={{ marginTop: 2 }}>{d.showCalories ? `${d.goal.kcal.toLocaleString()} kcal · ` : ''}{d.goal.estimated ? `${d.goal.estimated.proteinG[0]}–${d.goal.estimated.proteinG[1]} g protein (estimated)` : `${d.goal.protein} g protein`}, planned for {d.masterGoal}</div>
       <div className="col" style={{ gap: 4, marginTop: 8 }}>
         {main.map((m) => <div key={m.slot} className="small row" style={{ gap: 8 }}><span className="xs muted" style={{ width: 64 }}>{m.label}</span><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.out ? 'Eating out' : m.name}</span>{m.logged && <Icon name="check" size={14} color="var(--green)" />}</div>)}
       </div>
@@ -30,7 +30,7 @@ export function MealPlan() {
   if (!d) return <Loading label="Planning your meals" />;
   return (
     <div className="stack">
-      <Back to={params?.back || 'nutrition'} label={params?.back === 'today' ? 'Today' : 'Food'} />
+      <Back to={params?.back || 'nutrition'} label={params?.back === 'today' ? 'Today' : 'Fuel'} />
       <div className="rise"><div className="eyebrow">Nutrition</div><h1 className="page">Meal plan</h1></div>
       <Seg value={tab} onChange={setTab} options={[['day', 'Day'], ['week', 'Week'], ['grocery', 'Groceries']]} />
       {d.needsSetup && <PlanSetup />}
@@ -81,7 +81,7 @@ function DayView({ d, setDate }) {
         <h3 style={{ margin: '2px 0 8px' }}>Planned for {d.masterGoal}</h3>
         <div className="grid2" style={{ gap: 8 }}>
           {d.showCalories && <GoalTile label="Energy" v={d.day.totals.kcal} t={g.kcal} unit="kcal" color="var(--amber)" />}
-          <GoalTile label="Protein" v={d.day.totals.protein} t={g.protein} unit="g" color="var(--violet)" />
+          <GoalTile label="Protein" v={d.day.totals.protein} t={g.protein} unit="g" color="var(--violet)" range={g.estimated?.proteinG} />
           <GoalTile label="Carbs" v={d.day.totals.carbs} t={g.carbs} unit="g" color="var(--teal)" />
           <GoalTile label="Fat" v={d.day.totals.fat} t={g.fat} unit="g" color="var(--coral)" />
           <GoalTile label="Fiber" v={d.day.totals.fiber} t={g.fiber} unit="g" color="var(--green)" />
@@ -119,11 +119,11 @@ function DayView({ d, setDate }) {
   );
 }
 
-function GoalTile({ label, v, t, unit, color }) {
+function GoalTile({ label, v, t, unit, color, range }) {
   return (
     <div className="tile" style={{ padding: 10 }}>
       <span className="xs muted">{label}</span>
-      <b className="num">{Math.round(t).toLocaleString()} <span className="xs muted">{unit}</span></b>
+      <b className="num">{range ? `${range[0]}–${range[1]}` : Math.round(t).toLocaleString()} <span className="xs muted">{unit}{range ? ' est.' : ''}</span></b>
       <div className="progressbar"><i style={{ width: `${Math.min(100, (v / Math.max(1, t)) * 100)}%`, background: color }} /></div>
       <span className="xs faint">Planned {Math.round(v).toLocaleString()}</span>
     </div>
@@ -168,6 +168,7 @@ function MealCard({ m, d, isToday }) {
       <div className="xs" style={{ marginTop: 4, color: m.allergens.length ? 'var(--amber)' : 'var(--muted)' }}>
         {m.allergens.length ? `Contains: ${m.allergens.join(', ')}` : 'No common allergens'}
         {allergies.length > 0 && <span style={{ color: 'var(--green)' }}> · Free from your {allergies.map((a) => a.toLowerCase()).join(', ')}</span>}
+        {(d.diet === 'halal' || d.diet === 'kosher') && <span> · {d.diet === 'halal' ? 'Halal' : 'Kosher'}-friendly ingredients (checked, not certified)</span>}
       </div>
       {open && (
         <div style={{ marginTop: 10, background: 'var(--surface2)', borderRadius: 14, padding: '10px 12px' }}>

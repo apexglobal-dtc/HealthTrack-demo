@@ -2,7 +2,7 @@
 // Pure functions of their inputs: the browser demo and the server run the same code.
 
 import {
-  addDays, daysBetween, round, mean, sum, fmtHours, minToClock, circularMeanMin, ageFrom, weekday, median,
+  addDays, daysBetween, round, mean, sum, fmtHours, minToClock, circularMeanMin, ageFrom, weekday, median, bodyBasis,
 } from '../engine/util.js';
 import {
   ENGINE_VERSION, WEIGHTS, bandFor, recoveryBaselines, sleepNeed, sleepScore, recoveryScore,
@@ -116,6 +116,9 @@ export function computeCore(data, wear, date) {
   const nutrition = nutritionScore({ profile: p, meals: day.meals || [], caffeine: day.caffeine || [], alcohol: day.alcohol || 0, need: en.need, bedtimeMin: bed, proteinTarget });
   const exHours = sum(workouts.filter((w) => w.date === date).map((w) => w.minutes || 0)) / 60;
   const wt = waterTarget(p, exHours, !!day.hot);
+  // When weight is missing, the water target is an estimate: keep the low-high range so screens can say so.
+  const body = bodyBasis(p);
+  const wtRange = body.weightEstimated ? body.kgRange.map((kg) => waterTarget(p, exHours, !!day.hot, { kg })) : null;
   const fluid = sum((day.water || []).map((w) => w.ml));
   const hydration = hydrationScore({ fluidMl: fluid, target: wt });
   const illness = !!checkin?.flags?.includes('unwell');
@@ -123,10 +126,12 @@ export function computeCore(data, wear, date) {
   const hm = hrMax(p, date, workouts);
   const lb = loadBalance(workouts, date, hm.value);
   const ready = readiness(sleep, recovery, lb.LB);
-  const conf = confidence(hasWearable, nutrition?.cov ?? 0);
+  const conf0 = confidence(hasWearable, nutrition?.cov ?? 0);
+  // Targets built on an estimated weight cannot be High confidence.
+  const conf = bodyBasis(p).weightEstimated && conf0 === 'High' ? 'Medium' : conf0;
   return {
     date, asm, day, checkin, hasWearable, cyc, night, N, sleep, base, recovery, activity, en, bed, nutrition, wt, fluid, hydration,
-    fused, lb, ready, conf, hm, illness,
+    fused, lb, ready, conf, hm, illness, body, wtRange,
     band: fused.WS != null ? bandFor(fused.WS) : null,
   };
 }
@@ -168,7 +173,7 @@ export function factsFor(data, c, history7) {
   const y = data.days[addDays(c.date, -1)] || {};
   const yMeals = y.meals || [];
   const yProtein = sum(yMeals.map((m) => m.protein || 0));
-  const kg = data.profile.weightKg || 70;
+  const kg = bodyBasis(data.profile).kg;
   const pt = round((data.train.plan?.proteinGPerKg || 1.2) * kg);
   const steps7 = [];
   for (let i = 1; i <= 7; i++) { const s = c.asm.stepsByDate[addDays(c.date, -i)]; if (s != null) steps7.push(s); }

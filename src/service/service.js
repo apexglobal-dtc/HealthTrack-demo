@@ -3,7 +3,7 @@
 //  - the Next.js server runs it with Supabase Postgres and real adapters (Open Wearables, Junction)
 // Every method takes the signed-in user's id; storage and adapters are injected.
 
-import { addDays, daysBetween, isoDate, round, mean, sum, uid, fmtHours, minToClock, ageFrom, weekday, clockToMin } from '../engine/util.js';
+import { addDays, daysBetween, isoDate, round, mean, sum, uid, fmtHours, minToClock, ageFrom, weekday, clockToMin, bodyBasis } from '../engine/util.js';
 import { ENGINE_VERSION, WEIGHTS, BANDS, checkinScore, sessionLoad } from '../engine/wellness.js';
 import { PRO_ROLES, SHARE, roleByCode, cleanShare, defaultShare, SESSIONS, coachAlerts, suggestSession, sampleAthletes, employerProgram, providerAlerts, samplePatients } from '../engine/pro.js';
 import { predict, phaseOn, SYMPTOMS, FLOWS, cycleLengths } from '../engine/cycle.js';
@@ -96,7 +96,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
   async function completeOnboarding(u, ob) {
     const t = today();
     const profile = {
-      name: ob.name || 'Friend', dob: ob.dob || '1992-05-14', sex: ob.sex || 'prefer_not', heightCm: Number(ob.heightCm) || 170,
+      name: ob.name || 'Friend', dob: ob.dob || null, sex: ob.sex || 'prefer_not', heightCm: Number(ob.heightCm) || null,
       weightKg: ob.weightKg ? Number(ob.weightKg) : null, units: ob.units || 'metric', goals: ob.goals || [], struggles: ob.struggles || [],
       usualBedMin: ob.bedtime ? clockToMin(ob.bedtime) : 23 * 60, usualWakeMin: ob.wake ? clockToMin(ob.wake) : 7 * 60,
       sleepNeedH: ob.sleepNeedH ? Number(ob.sleepNeedH) : null, shiftWork: !!ob.shiftWork, pregnant: !!ob.pregnant,
@@ -302,7 +302,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       hasWearable: c.hasWearable, devices: data.devices, baselineNights, baselineActive: c.base.active,
       checkinDone, checkinPct, checkin: c.checkin,
       cycle: c.cyc.enabled && c.cyc.pred ? { day: c.cyc.pred.CD, phase: c.cyc.phase?.phase, label: c.cyc.phase?.label, next: c.cyc.pred.next } : null,
-      fluid, waterTarget: c.wt, engineVersion: ENGINE_VERSION, evening: hour >= 17,
+      fluid, waterTarget: c.wt, waterRange: c.wtRange, weightEstimated: c.body.weightEstimated, engineVersion: ENGINE_VERSION, evening: hour >= 17,
       entitlements: entitlements(p),
       energy: (() => { try { const st = stressFor(data, wear, c, t); const e = energyFor(data, wear, c, t, st); return e ? { now: e.now, band: e.band, goodUntilMin: e.goodUntilMin, stressPm: st.pm.value, stressAm: st.am.value } : null; } catch (err) { return null; } })(),
     };
@@ -500,7 +500,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     if (steps == null && isToday) steps = Math.round((c.asm.stepsByDate[addDays(t, -1)] || 4000) * Math.min(1, Math.max(0, (now().getHours() - 6) / 14)));
     const wk = c.asm.workouts.filter((w) => w.date === d && (!isToday || (w.startMin ?? 0) + (w.minutes || 0) <= nm));
     const activeKcal = data.days[d]?.activeKcal ?? null;
-    return caloriesBurned({ REE: c.en.REE, weightKg: data.profile.weightKg, steps, workouts: wk, activeKcal, dayFraction: isToday ? nm / 1440 : 1 });
+    return caloriesBurned({ REE: c.en.REE, weightKg: bodyBasis(data.profile).kg, steps, workouts: wk, activeKcal, dayFraction: isToday ? nm / 1440 : 1 });
   }
 
   async function nutritionDay(u, { date } = {}) {
@@ -510,7 +510,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const meals = c.day.meals || [];
     const tot = { kcal: sum(meals.map((m) => m.kcal)), protein: sum(meals.map((m) => m.protein)), carbs: sum(meals.map((m) => m.carbs || 0)), fat: sum(meals.map((m) => m.fat || 0)), fiber: sum(meals.map((m) => m.fiber)) };
     const showCalories = data.profile.edScreenPassed && !data.profile.edFlag;
-    const kg = data.profile.weightKg || 70;
+    const kg = bodyBasis(data.profile).kg;
     const pt = data.train.plan?.proteinGPerKg || 1.2;
     const idea = mealIdea(data.profile, c.nutrition, c.en);
     const days7 = [];
@@ -518,11 +518,12 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     return {
       date: t, meals: meals.map((m) => ({ ...m, items: m.items.map((i) => ({ ...i, name: findFood(i.foodId)?.name })) })),
       totals: Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, round(v)])),
-      targets: { kcal: c.en.need, protein: round(pt * kg), carbsRange: [round(0.45 * c.en.need / 4), round(0.6 * c.en.need / 4)], fat: round(0.3 * c.en.need / 9), fiber: round(14 * c.en.need / 1000) },
+      weightEstimated: c.body.weightEstimated,
+      targets: { kcal: c.en.need, protein: round(pt * kg), proteinRange: c.body.weightEstimated ? c.body.kgRange.map((x) => round(pt * x)) : null, carbsRange: [round(0.45 * c.en.need / 4), round(0.6 * c.en.need / 4)], fat: round(0.3 * c.en.need / 9), fiber: round(14 * c.en.need / 1000) },
       kcalRange: meals.length ? [sum(meals.map((m) => m.kcalLow || m.kcal)), sum(meals.map((m) => m.kcalHigh || m.kcal))] : null,
       score: c.nutrition, showCalories, idea: { ...idea, ...mealTotals(idea.items), items: idea.items.map((i) => ({ ...i, name: findFood(i.foodId)?.name })) },
       burn: (() => { const b = burnFor(data, c, t); const eatenK = meals.length ? round(tot.kcal) : 0; return { ...b, eaten: eatenK, net: energyBalance({ eatenKcal: eatenK, burnedKcal: b.total }), fullDay: data.profile.weightGoal === 'lose' ? round(c.en.REE * c.en.AF) : round(c.en.need) }; })(),
-      water: { fluid: c.fluid, target: c.wt, logs: c.day.water || [] }, caffeine: { logs: c.day.caffeine || [], cutoffMin: c.bed - 8.8 * 60, bed: c.bed }, days7,
+      water: { fluid: c.fluid, target: c.wt, range: c.wtRange, logs: c.day.water || [] }, caffeine: { logs: c.day.caffeine || [], cutoffMin: c.bed - 8.8 * 60, bed: c.bed }, days7,
     };
   }
 
@@ -1071,7 +1072,7 @@ Request: ${req}`;
     const startWeek = enabled && p.deficitStartedAt ? Math.max(1, Math.floor(daysBetween(p.deficitStartedAt, t) / 7) + 1) : 1;
     // targets from the learned maintenance, same pace rules and floor
     const paces = paceOptions.map((x) => {
-      const target = Math.max(calorieFloor(p.sex), round(Math.max(lm.tdee * (1 - x.pct), lm.tdee - (0.01 * (p.weightKg || 70) * 7700) / 7)));
+      const target = Math.max(calorieFloor(p.sex), round(Math.max(lm.tdee * (1 - x.pct), lm.tdee - (0.01 * bodyBasis(p).kg * 7700) / 7)));
       const range = p.targetWeightKg ? projectionRange({ weightKg: weightNow, targetKg: p.targetWeightKg, intake: target, tdee: lm.tdee, AF, startWeek, today: t }) : null;
       const first = projectionRange({ weightKg: weightNow, targetKg: weightNow - 50, intake: target, tdee: lm.tdee, AF, startWeek, today: t });
       return { id: x.id, target, daily: round(lm.tdee - target), firstMonthKg: first?.firstMonthKg ?? null, range };
@@ -1187,7 +1188,8 @@ Request: ${req}`;
       oneThing: td.oneThing?.title || 'Check in first', oneThingWhy: td.oneThing?.why || null, focusHabit: td.habit.focus ? actionById(td.habit.focus.actionId)?.title : null,
       trainingVerdict: td.session?.verdict?.verdict, sessionNote: td.session?.verdict?.note, plannedSession: planned?.name || null,
       nextTrainingDay: new Date(nextDay + 'T12:00').toLocaleDateString('en-US', { weekday: 'long' }),
-      proteinSoFar: round(c.nutrition?.protein || 0), proteinTarget: round((data.train.plan?.proteinGPerKg || 1.2) * (data.profile.weightKg || 70)),
+      proteinSoFar: round(c.nutrition?.protein || 0), proteinTarget: round((data.train.plan?.proteinGPerKg || 1.2) * bodyBasis(data.profile).kg),
+      targetsEstimated: c.body.weightEstimated ? 'Weight not given: protein and water targets are estimated ranges. Suggest adding weight in Profile.' : null,
       fluidMl: c.fluid, waterTargetMl: c.wt, windDown: minToClock(c.bed - 20),
       allergies: (data.profile.allergies || []).join(', ') || null, goals: data.memory.goals.map((g) => g.text), constraints: data.memory.constraints.map((g) => g.text), tone: data.memory.preferences?.tone,
       cycle: consentCycle && c.cyc.pred ? { day: c.cyc.pred.CD, phase: c.cyc.phase?.phase, label: c.cyc.phase?.label, next: c.cyc.pred.next, normalNote: c.cyc.phase?.phase === 'Luteal' ? 'A slightly higher resting heart rate is normal for this phase.' : '' } : null,
@@ -1444,7 +1446,7 @@ Request: ${req}`;
     const age = ageFrom(p.dob, today());
     let vo2;
     if (method === 'cooper') vo2 = (Number(value) - 504.9) / 44.73; // F12.4
-    else vo2 = 132.853 - 0.0769 * (p.weightKg || 70) * 2.2046 - 0.3877 * age + 6.315 * (p.sex === 'male' ? 1 : 0) - 3.2649 * Number(minutes) - 0.1565 * Number(endHr);
+    else vo2 = 132.853 - 0.0769 * bodyBasis(p).kg * 2.2046 - 0.3877 * age + 6.315 * (p.sex === 'male' ? 1 : 0) - 3.2649 * Number(minutes) - 0.1565 * Number(endHr);
     tr.tests = [...(tr.tests || []), { date: today(), method: method === 'cooper' ? 'Cooper 12-minute run' : 'Rockport 1-mile walk', vo2: round(vo2, 1) }];
     await save(u, 'train', tr);
     return { vo2: round(vo2, 1) };

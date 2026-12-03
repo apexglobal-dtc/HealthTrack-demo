@@ -8,7 +8,7 @@ export function Profile() {
   if (!h) return <Loading />;
   const p = h.profile;
   const sub = p.subscription || {};
-  const planLine = sub.plan === 'trial' ? `Free trial · ${h.trialDaysLeft} day${h.trialDaysLeft === 1 ? '' : 's'} left` : sub.plan === 'plus' ? `Health Track Plus · ${sub.billing}` : sub.plan === 'essentials' ? `Essentials · ${sub.billing}` : sub.plan === 'canceled' ? 'Canceled' : 'No plan';
+  const planLine = sub.plan === 'trial' ? `Free trial · ${h.trialDaysLeft} day${h.trialDaysLeft === 1 ? '' : 's'} left` : sub.plan === 'plus' ? `Health Track Plus · ${sub.billing}` : sub.plan === 'essentials' ? `Health Track Essentials · ${sub.billing}` : sub.plan === 'canceled' ? 'Canceled' : 'No plan';
   const Item = ({ icon, color = 'var(--violet)', tint = 'var(--tint-violet)', title, sub: s, to, onClick, right }) => (
     <button className="item" onClick={onClick || (() => go(to))}>
       <span className="ico" style={{ background: tint, color }}><Icon name={icon} size={20} /></span>
@@ -208,6 +208,7 @@ export function Privacy() {
         <div className="kv"><span>Health data sold or used for ads</span><b>Never</b></div>
         <div className="kv"><span>What Health Genie sees</span><b>A summary of today's numbers</b></div>
         <div className="kv"><span>Cycle data</span><b>{h.cycleEnabled ? 'On, deletable any time' : 'Off'}</b></div>
+        <div className="kv"><span>Cycle data shared with professionals</span><b>Never</b></div>
         <div className="kv"><span>Where it is stored</span><b>{info?.mode === 'artifact' ? 'This browser (demo)' : 'Encrypted database'}</b></div>
       </div>
       <Btn block kind="secondary" onClick={exportIt}><Icon name="download" size={18} />Download my data</Btn>
@@ -239,12 +240,12 @@ export function Plans() {
   if (!h) return <Loading />;
   const sub = h.profile.subscription || {};
   const pr = h.pricing;
-  const choose = async (plan) => { await act('subscription', { op: 'choose', plan, billing }); await refreshBoot(); reload(); toast(`You are on ${plan === 'plus' ? 'Health Track Plus' : 'Essentials'} (demo, no charge)`); };
+  const choose = async (plan) => { await act('subscription', { op: 'choose', plan, billing }); await refreshBoot(); reload(); toast(`You are on ${plan === 'plus' ? 'Health Track Plus' : 'Health Track Essentials'} (demo, no charge)`); };
   return (
     <div className="stack">
       <Back to="profile" label="Profile" />
       <h1 className="page">Your plan</h1>
-      {sub.plan === 'trial' && <div className="card tint"><b>Free trial: {h.trialDaysLeft} days left</b><div className="small muted">Ends {sub.trialEnd}. We remind you 2 days before anything is charged.</div></div>}
+      {sub.plan === 'trial' && <div className="card tint"><b>Free trial: {h.trialDaysLeft} days left</b><div className="small muted">Ends {sub.trialEnd}. We remind you 3 days before anything is charged.</div></div>}
       {sub.plan === 'canceled' && <div className="notice"><Icon name="info" /><div>Your plan is canceled. Your data is kept for 90 days; pick a plan to pick up where you left off.</div></div>}
       <Seg value={billing} onChange={setBilling} options={[['yearly', 'Yearly'], ['monthly', 'Monthly']]} />
       <div className={`pill-opt ${sub.plan === 'plus' ? 'on' : ''}`}>
@@ -255,9 +256,9 @@ export function Plans() {
       </div>
       {sub.plan === 'essentials' && (
         <div className="pill-opt on">
-          <b>Essentials</b>
+          <b>Health Track Essentials</b>
           <div className="num" style={{ fontSize: 22, fontWeight: 800 }}>${sub.billing === 'yearly' ? pr.essentials.yearly : pr.essentials.monthly}<span className="small muted"> / {sub.billing === 'yearly' ? 'year' : 'month'}</span></div>
-          <div className="xs muted">Health Genie and nutrition.</div>
+          <div className="xs muted">Genie + Nutrition: Health Genie, One Thing, food logging and water.</div>
         </div>
       )}
       <p className="xs muted">Demo only: no payment is taken. The real app bills through the App Store or Google Play.</p>
@@ -287,13 +288,13 @@ export function CancelOffer() {
         <>
           <span className="chip violet" style={{ alignSelf: 'flex-start' }}>A lighter option</span>
           <h1 className="page">Keep Genie and nutrition for less</h1>
-          <p className="muted">Essentials keeps Health Genie and food logging. Your history stays, and you can upgrade back any time.</p>
+          <p className="muted">Health Track Essentials (Genie + Nutrition) keeps Health Genie, your One Thing, food logging and water. Paused until you upgrade: Train and the Fitness Score, cycle insights and lab report reading. Your history stays.</p>
           <Seg value={billing} onChange={setBilling} options={[['monthly', 'Monthly'], ['yearly', 'Yearly']]} />
           <div className="pill-opt on">
-            <b>Essentials</b>
+            <b>Health Track Essentials</b>
             <div className="num" style={{ fontSize: 28, fontWeight: 800 }}>{billing === 'monthly' ? '$9.99' : '$89.99'}<span className="small muted" style={{ fontWeight: 500 }}> / {billing === 'monthly' ? 'month' : 'year'}</span></div>
           </div>
-          <Btn block onClick={async () => { await act('subscription', { op: 'acceptSave', billing }); await refreshBoot(); toast('Switched to Essentials (demo, no charge)'); go('profile'); }}>Switch to Essentials</Btn>
+          <Btn block onClick={async () => { await act('subscription', { op: 'acceptSave', billing }); await refreshBoot(); toast('Switched to Health Track Essentials (demo, no charge)'); go('profile'); }}>Switch to Essentials</Btn>
           <Btn block kind="plain" onClick={async () => { await act('subscription', { op: 'cancel' }); await refreshBoot(); toast('Plan canceled'); go('profile'); }}>Cancel anyway</Btn>
         </>
       )}

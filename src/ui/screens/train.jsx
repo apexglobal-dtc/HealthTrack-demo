@@ -284,7 +284,7 @@ export function FitnessScore() {
         <div className="kv"><span>VO2 max</span><b>{f.vo2?.value ?? '--'} ml/kg/min</b></div>
         <div className="kv"><span>Source</span><b>{f.vo2?.source ?? '--'} ({f.vo2?.confidence})</b></div>
         <div className="kv"><span>Fitness level</span><b>{f.mets ?? '--'} METs</b></div>
-        <p className="xs muted" style={{ marginBottom: 0 }}>Cardio percentile uses an approximation for now. Licensed FRIEND reference tables come later.</p>
+        <p className="xs muted" style={{ marginBottom: 0 }}>Cardio is scored from your VO2 max for your age. Health Track shows your own trend over time, never a ranking against other people.</p>
       </div>
       {f.lifts?.length > 0 && (
         <div className="card">
