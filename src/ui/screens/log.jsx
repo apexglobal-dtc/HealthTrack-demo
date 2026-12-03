@@ -182,10 +182,10 @@ export function VoiceLog() {
       stopRef.current = await info.dictate({ onText: (t) => setText((x) => (x ? x + ' ' : '') + t), onEnd: () => setListening(false) });
     } catch (e) { setListening(false); }
   }
-  if (result) return <div className="stack"><Back to="nutrition" label="Food" /><FoodReview result={result} source="voice" onDone={() => go('nutrition')} onRetry={() => setResult(null)} /></div>;
+  if (result) return <div className="stack"><Back to="nutrition" label="Fuel" /><FoodReview result={result} source="voice" onDone={() => go('nutrition')} onRetry={() => setResult(null)} /></div>;
   return (
     <div className="stack">
-      <Back to="nutrition" label="Food" />
+      <Back to="nutrition" label="Fuel" />
       <h1 className="page">Say what you ate</h1>
       <p className="muted">Speak or type it the way you would tell a friend.</p>
       {info?.dictate && (
@@ -202,7 +202,7 @@ export function VoiceLog() {
 }
 
 export function WaterCaffeine() {
-  const { act, toast } = useApp();
+  const { act, toast, go } = useApp();
   const { data: d } = useLoad('nutritionDay', {});
   if (!d) return <Loading />;
   const w = d.water;
@@ -212,13 +212,14 @@ export function WaterCaffeine() {
   const late = nowM >= d.caffeine.cutoffMin;
   return (
     <div className="stack">
-      <Back to="nutrition" label="Food" />
+      <Back to="nutrition" label="Fuel" />
       <h1 className="page">Water and caffeine</h1>
       <div className="card row" style={{ gap: 18 }}>
         <Vessel value={w.fluid} target={w.target} label={`${w.fluid} of ${w.target} ml`} />
         <div style={{ flex: 1 }}>
           <div className="num" style={{ fontSize: 34, fontWeight: 800 }}>{(w.fluid / 1000).toFixed(2)} L</div>
-          <div className="small muted">of {(w.target / 1000).toFixed(1)} L today</div>
+          <div className="small muted">{w.range ? `of about ${(w.range[0] / 1000).toFixed(1)}–${(w.range[1] / 1000).toFixed(1)} L today (estimated)` : `of ${(w.target / 1000).toFixed(1)} L today`}</div>
+          {w.range && <button className="link xs" onClick={() => go('setup', { only: ['about'], back: 'water' })}>Add your weight for a personal target</button>}
           <div className="col" style={{ marginTop: 12, gap: 8 }}>
             <Btn sm onClick={() => add(250)}>+ Glass 250 ml</Btn>
             <Btn sm kind="secondary" onClick={() => add(500)}>+ Bottle 500 ml</Btn>

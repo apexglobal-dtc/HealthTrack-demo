@@ -66,13 +66,35 @@ function groupSessions(sets) {
   return Object.keys(by).sort().map((d) => ({ date: d, sets: by[d] }));
 }
 
-// F12.17 readiness-guided session verdict
-export function sessionVerdict(ready, wsCapped) {
-  if (ready == null) return { verdict: 'As planned', code: 'planned', note: 'No readiness yet; train as planned and keep 2 reps in reserve.' };
-  if (ready < 50 || wsCapped) return { verdict: 'Rest', code: 'rest', note: 'Readiness is low, so today becomes rest, a walk or mobility.' };
-  if (ready < 60) return { verdict: 'Lighter', code: 'lighter', note: 'Readiness is under 60: cut volume by about a third or swap to zone 2.' };
-  if (ready < 75) return { verdict: 'As planned', code: 'planned', note: 'Train as planned with 2+ reps in reserve and no new maxes.' };
-  return { verdict: 'Push', code: 'push', note: 'Readiness is high: train as planned, and you may add a set.' };
+// F12.24 training gate: one rule for Today, Train, the One Thing and Genie (PRD 6.2).
+// Hard stops can never be overridden. Other capped days, and Readiness under 50, default
+// to rest but allow a logged "lighter session". Push and new maxes are never offered on
+// any capped day, nor in pregnancy or teen mode, nor while a health screen is flagged.
+export const ALL_SESSIONS = ['push', 'planned', 'lighter', 'rest'];
+export function trainingGate({ capKind = null, readiness = null, pregnant = false, teen = false, screenFlag = false } = {}) {
+  const noPush = !!(capKind || pregnant || teen || screenFlag || (readiness != null && readiness < 50));
+  if (capKind === 'illness') {
+    return { kind: 'hard', rest: true, allowed: ['rest'], noPush: true, reason: 'You feel unwell, so training is paused today. This cannot be overridden.' };
+  }
+  if (capKind || (readiness != null && readiness < 50)) {
+    const why = capKind === 'sleep' ? 'Under 4 hours of sleep' : capKind === 'hrv' ? 'A big HRV and resting heart rate change' : 'Readiness under 50';
+    return { kind: 'soft', rest: true, allowed: ['rest', 'lighter'], noPush: true, reason: `${why} makes today a rest day. You can switch to a lighter session; it is logged.` };
+  }
+  const allowed = noPush ? ['planned', 'lighter', 'rest'] : ALL_SESSIONS;
+  return { kind: noPush ? 'limits' : null, rest: false, allowed, noPush, reason: noPush ? 'No Push or new maxes in your current mode.' : null };
+}
+
+// F12.17 readiness-guided session verdict, filtered by the training gate (F12.24)
+export function sessionVerdict(ready, gate = trainingGate({ readiness: ready })) {
+  const g = gate || trainingGate({ readiness: ready });
+  const allowed = g.allowed;
+  if (g.rest) return { verdict: 'Rest', code: 'rest', note: g.kind === 'hard' ? g.reason : 'Today becomes rest, a walk or mobility. ' + g.reason, allowed, gate: g.kind };
+  let v;
+  if (ready == null) v = { verdict: 'As planned', code: 'planned', note: 'No readiness yet; train as planned and keep 2 reps in reserve.' };
+  else if (ready < 60) v = { verdict: 'Lighter', code: 'lighter', note: 'Readiness is under 60: cut volume by about a third or swap to zone 2.' };
+  else if (ready < 75 || g.noPush) v = { verdict: 'As planned', code: 'planned', note: 'Train as planned with 2+ reps in reserve and no new maxes.' };
+  else v = { verdict: 'Push', code: 'push', note: 'Readiness is high: train as planned, and you may add a set.' };
+  return { ...v, allowed, gate: g.kind };
 }
 
 // F12.3 / F12.2 VO2max source priority

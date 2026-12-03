@@ -134,3 +134,21 @@ export function ageFrom(dob, today) {
   if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) age--;
   return age;
 }
+
+// Body size for formulas when the person has not given weight or height.
+// There is no silent constant: every caller gets `weightEstimated` / `heightEstimated` and a
+// plausible low-high weight range, so screens can show weight-based targets as an "estimated"
+// range and ask for the real number. Ranges are wide on purpose (adult, by sex).
+export const WEIGHT_RANGE_KG = { female: [55, 85], male: [65, 105], other: [55, 105] };
+export const HEIGHT_TYPICAL_CM = { female: 163, male: 177, other: 170 };
+export function bodyBasis(profile = {}) {
+  const key = profile?.sex === 'female' || profile?.sex === 'male' ? profile.sex : 'other';
+  const w = Number(profile?.weightKg) > 0 ? Number(profile.weightKg) : null;
+  const h = Number(profile?.heightCm) > 0 ? Number(profile.heightCm) : null;
+  const [lo, hi] = WEIGHT_RANGE_KG[key];
+  return {
+    kg: w ?? Math.round((lo + hi) / 2), cm: h ?? HEIGHT_TYPICAL_CM[key],
+    weightEstimated: w == null, heightEstimated: h == null,
+    kgRange: w == null ? [lo, hi] : [w, w],
+  };
+}

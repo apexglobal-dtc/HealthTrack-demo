@@ -26,7 +26,7 @@ export function SetupEdit() {
   return <Onboarding edit={{ profile: boot?.profile, only: params?.only }} onDone={async () => { await refreshBoot(); toast('Saved'); go(params?.back || 'profile'); }} />;
 }
 
-export function Onboarding({ trialBilling, onDone, edit }) {
+export function Onboarding({ onDone, edit }) {
   const { call, info, go } = useApp();
   const DRAFT = 'ht-onboarding-draft';
   const draft = edit ? null : (() => { try { return JSON.parse(localStorage.getItem(DRAFT) || 'null'); } catch (e) { return null; } })();
@@ -38,7 +38,7 @@ export function Onboarding({ trialBilling, onDone, edit }) {
   const [result, setResult] = useState(null);
   const [err, setErr] = useState(null);
   const [ob, setOb] = useState({
-    goals: [], struggles: [], name: '', dob: '1992-05-14', sex: '', heightCm: 170, weightKg: '', units: 'metric',
+    goals: [], struggles: [], name: '', dob: '', sex: '', heightCm: '', weightKg: '', units: 'metric',
     devices: [], phoneOnly: false, consents: { sleep: true, heart: true, activity: true, nutrition: true },
     bedtime: '23:00', wake: '07:00', shiftWork: false, pregnant: false,
     activityLevel: 'moderate', workoutsPerWeek: 3, usualMeals: 3, allergies: [], diet: 'none',
@@ -75,7 +75,7 @@ export function Onboarding({ trialBilling, onDone, edit }) {
 
   const canNext = {
     goals: ob.goals.length > 0,
-    about: ob.name.trim() && ob.sex && ob.heightCm,
+    about: ob.name.trim() && ob.dob && ob.sex && ob.heightCm, // date of birth gates teen safety mode, so it is never pre-filled
     sources: ob.devices.length > 0 || ob.phoneOnly,
     consent: true, rhythm: !!ob.bedtime && !!ob.wake, routine: true, cycle: ob.cycle != null, checkin: true,
   }[cur];
@@ -94,7 +94,6 @@ export function Onboarding({ trialBilling, onDone, edit }) {
       const ci = skipped.includes('checkin') ? undefined : (filled.phoneOnly ? ob.checkin : { ...ob.checkin, sleepHours: undefined });
       await call('completeOnboarding', { ...filled, checkin: ci });
       try { localStorage.removeItem(DRAFT); } catch (e) {}
-      await call('subscription', { op: 'startTrial', billing: trialBilling || 'yearly' });
       const t = await call('getToday');
       setResult(t);
     } catch (e) { setErr(e.message || String(e)); }
@@ -171,11 +170,11 @@ export function Onboarding({ trialBilling, onDone, edit }) {
               <div className="field"><label>Units</label><Seg value={ob.units} onChange={(v) => set('units', v)} options={[['metric', 'kg and cm'], ['imperial', 'lb and in']]} /></div>
               <div className="grid2">
                 <div className="field"><label htmlFor="ob-h">Height ({ob.units === 'metric' ? 'cm' : 'in'})</label>
-                  <input id="ob-h" className="input" inputMode="numeric" value={ob.units === 'metric' ? ob.heightCm : Math.round(ob.heightCm / 2.54)} onChange={(e) => set('heightCm', ob.units === 'metric' ? Number(e.target.value) : Math.round(Number(e.target.value) * 2.54))} /></div>
+                  <input id="ob-h" className="input" inputMode="numeric" value={ob.heightCm === '' ? '' : ob.units === 'metric' ? ob.heightCm : Math.round(ob.heightCm / 2.54)} onChange={(e) => set('heightCm', e.target.value === '' ? '' : ob.units === 'metric' ? Number(e.target.value) : Math.round(Number(e.target.value) * 2.54))} /></div>
                 <div className="field"><label htmlFor="ob-w">Weight ({ob.units === 'metric' ? 'kg' : 'lb'}), optional</label>
                   <input id="ob-w" className="input" inputMode="decimal" value={ob.weightKg === '' ? '' : ob.units === 'metric' ? ob.weightKg : Math.round(ob.weightKg * 2.2046)} onChange={(e) => set('weightKg', e.target.value === '' ? '' : ob.units === 'metric' ? Number(e.target.value) : Math.round((Number(e.target.value) / 2.2046) * 10) / 10)} /></div>
               </div>
-              <p className="xs muted">Skipping weight is fine. We will use a safe estimate and never show calorie targets you did not ask for.</p>
+              <p className="xs muted">Skipping weight is fine. Targets that depend on weight, like protein and water, will show as an estimated range until you add it. We never show calorie targets you did not ask for.</p>
             </div>
           </>
         )}
@@ -276,7 +275,8 @@ export function Onboarding({ trialBilling, onDone, edit }) {
               <div className="card flat rise" style={{ marginTop: 14 }}>
                 <div className="field"><label htmlFor="ob-len">Typical cycle length (days)</label><input id="ob-len" className="input" inputMode="numeric" value={ob.typicalLength} onChange={(e) => set('typicalLength', Number(e.target.value) || '')} /></div>
                 <div className="field" style={{ marginTop: 12 }}><label>Where to keep cycle data</label>
-                  <Seg value={ob.cycleStorage} onChange={(v) => set('cycleStorage', v)} options={[['device', 'This device only'], ['cloud', 'Encrypted cloud']]} /></div>
+                  <Seg value={ob.cycleStorage} onChange={(v) => set('cycleStorage', v)} options={[['device', 'On this phone only'], ['cloud', 'Encrypted sync']]} />
+                  <p className="xs muted" style={{ marginTop: 6 }}>{ob.cycleStorage === 'cloud' ? 'Also lets Recovery, your One Thing and Genie take your cycle into account. Never shared with anyone.' : 'Tracking and period predictions only. Nothing about your cycle leaves this phone. Never shared with anyone.'}</p></div>
                 <p className="xs muted" style={{ marginTop: 8 }}>You can delete all cycle data in one tap at any time. In the demo we add a few simulated past periods so predictions show.</p>
               </div>
             )}
@@ -333,7 +333,7 @@ export function CheckinFields({ value, onChange, phoneOnly, showSleep = true }) 
         </div>
       )}
       {phoneOnly && (
-        <div className="field"><label htmlFor="ci-h">Hours slept: <span style={{ color: 'var(--violet)' }}>{value.sleepHours} h</span></label>
+        <div className="field"><label htmlFor="ci-h">How long did you sleep? <span style={{ color: 'var(--violet)' }}>{value.sleepHours} h</span></label>
           <input id="ci-h" type="range" min="3" max="11" step="0.25" value={value.sleepHours || 7} onChange={(e) => set('sleepHours', Number(e.target.value))} style={{ accentColor: 'var(--violet)' }} /></div>
       )}
       <button className={`chip select ${value.flags?.includes('unwell') ? 'on' : ''}`} style={{ alignSelf: 'flex-start' }} onClick={() => set('flags', value.flags?.includes('unwell') ? [] : ['unwell'])} aria-pressed={!!value.flags?.includes('unwell')}>🤒 I feel unwell today</button>
@@ -369,7 +369,7 @@ function Reveal({ result, busy, err, retry, onDone, name }) {
           <p className="small muted" style={{ margin: 0 }}>{t.oneThing.why}</p>
         </div>
       )}
-      <Btn block style={{ marginTop: 20 }} disabled={busy} onClick={onDone}>Go to Today</Btn>
+      <Btn block style={{ marginTop: 20 }} disabled={busy} onClick={onDone}>Continue</Btn>
     </div>
   );
 }

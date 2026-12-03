@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useApp, useLoad, Icon, Btn, Back, Loading, ErrorBox, PILLAR } from '../kit.jsx';
+import { useApp, useLoad, Icon, Btn, Back, Loading, ErrorBox, PILLAR, Seg } from '../kit.jsx';
 import { Ring, CountUp, Spark } from '../viz.jsx';
 
 export function Progress() {
@@ -11,6 +11,8 @@ export function Progress() {
   return (
     <div className="stack">
       <div className="rise"><div className="eyebrow">Progress</div><h1 className="page">Small steps, adding up</h1></div>
+      {/* Progress is the home of Train: three sections, one tab (audit decision 3). */}
+      <Seg value="momentum" onChange={(v) => { if (v === 'habits') go('goals'); if (v === 'train') go(ent?.train === false ? 'plans' : 'train'); }} options={[['momentum', 'Momentum'], ['habits', 'Habits'], ['train', 'Train']]} />
 
       <button className="card tap row rise" style={{ textAlign: 'left', gap: 16 }} onClick={() => go('review')}>
         <Ring value={p.momentum} size={96} stroke={10}><b className="num" style={{ fontSize: 26 }}><CountUp to={p.momentum} /></b></Ring>

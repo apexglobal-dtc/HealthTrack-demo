@@ -10,6 +10,7 @@
 //
 // When a wearable reports measured active calories, that value replaces Movement + Workouts.
 // Food digestion (about 10% of intake) is left out on purpose: it is small and depends on logging.
+import { bodyBasis } from './util.js';
 
 const round = (x) => Math.round(x);
 
@@ -25,7 +26,7 @@ export function workoutKcal(w, kg) {
 
 // dayFraction: 1 for a finished day; for today, the share of the day that has passed (0 to 1).
 export function caloriesBurned({ REE, weightKg, steps, workouts = [], activeKcal = null, dayFraction = 1 }) {
-  const kg = weightKg || 70;
+  const kg = weightKg || bodyBasis({}).kg; // callers pass bodyBasis(profile).kg; this only guards bad input
   const frac = Math.max(0, Math.min(1, dayFraction));
   const resting = round(REE * frac);
   const wk = workouts.map((w) => ({ type: w.type || (w.strength ? 'Strength' : 'Other'), minutes: w.minutes || 0, kcal: workoutKcal(w, kg) }));

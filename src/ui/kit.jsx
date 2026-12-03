@@ -140,7 +140,7 @@ export function Locked({ what }) {
     <div className="card center" style={{ marginTop: 20 }}>
       <div className="ico" style={{ background: 'var(--tint-violet)', color: 'var(--violet)', margin: '0 auto 10px' }}><Icon name="lock" /></div>
       <h3>{what} is part of Health Track Plus</h3>
-      <p className="muted small">Your Essentials plan keeps Health Genie and Nutrition. Upgrade back any time; your data was kept.</p>
+      <p className="muted small">Your Health Track Essentials plan keeps Health Genie and Nutrition. Upgrade back any time; your data was kept.</p>
       <Btn block onClick={() => go('plans')}>See plans</Btn>
     </div>
   );

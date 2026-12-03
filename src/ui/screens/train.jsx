@@ -30,7 +30,12 @@ export function Train() {
           {!s.rest && <span className={`chip ${VERDICT_CHIP[s.verdict.code]}`}>{s.verdict.verdict}</span>}
         </div>
         {s.rest ? (
-          <><h2 style={{ margin: '8px 0 4px' }}>Rest day</h2><p className="small muted">{s.subtitle || 'Recovery is when the gains happen. A walk or mobility counts.'}</p><Btn sm kind="secondary" onClick={() => go('live')}>Start a walk</Btn></>
+          <><h2 style={{ margin: '8px 0 4px' }}>Rest day</h2><p className="small muted">{s.subtitle || 'Recovery is when the gains happen. A walk or mobility counts.'}</p>
+            {s.verdict?.gate && s.verdict.note && <p className="xs muted" style={{ marginTop: 0 }}>{s.verdict.note}</p>}
+            <div className="row" style={{ gap: 8 }}>
+              <Btn sm kind="secondary" onClick={() => go('live')}>Start a walk</Btn>
+              {s.unplanned || !s.verdict?.allowed?.includes('lighter') ? null : <Btn sm kind="plain" onClick={() => act('overrideSession', { code: 'lighter' }, 'Today set to a lighter session')}>Lighter session instead</Btn>}
+            </div></>
         ) : (
           <>
             <h2 style={{ margin: '8px 0 4px' }}>{s.title} · {s.minutes} min</h2>
@@ -50,13 +55,14 @@ export function Train() {
             </div>
             <div className="row" style={{ gap: 8, marginTop: 12 }}>
               <Btn sm onClick={() => go('logger')}><Icon name="play" size={16} />Start session</Btn>
-              <Btn sm kind="plain" onClick={() => setOverride(!override)}>Change today</Btn>
+              {s.verdict?.gate !== 'hard' && <Btn sm kind="plain" onClick={() => setOverride(!override)}>Change today</Btn>}
             </div>
           </>
         )}
         {override && (
           <div className="row wrap rise" style={{ gap: 6, marginTop: 10 }}>
-            {[['push', 'Push'], ['planned', 'As planned'], ['lighter', 'Lighter'], ['rest', 'Rest']].map(([c, l]) => <button key={c} className={`chip select ${s.verdict?.code === c ? 'on' : ''}`} onClick={async () => { await act('overrideSession', { code: c }, `Today set to ${l}`); setOverride(false); }}>{l}</button>)}
+            {[['push', 'Push'], ['planned', 'As planned'], ['lighter', 'Lighter session'], ['rest', 'Rest']].filter(([c]) => (s.verdict?.allowed || ['push', 'planned', 'lighter', 'rest']).includes(c)).map(([c, l]) => <button key={c} className={`chip select ${s.verdict?.code === c ? 'on' : ''}`} onClick={async () => { await act('overrideSession', { code: c }, `Today set to ${l}`); setOverride(false); }}>{l}</button>)}
+            {s.verdict?.gate === 'soft' && <div className="xs muted" style={{ width: '100%' }}>Push and new maxes are off today. A lighter session is logged as your choice.</div>}
           </div>
         )}
       </div>
@@ -284,7 +290,7 @@ export function FitnessScore() {
         <div className="kv"><span>VO2 max</span><b>{f.vo2?.value ?? '--'} ml/kg/min</b></div>
         <div className="kv"><span>Source</span><b>{f.vo2?.source ?? '--'} ({f.vo2?.confidence})</b></div>
         <div className="kv"><span>Fitness level</span><b>{f.mets ?? '--'} METs</b></div>
-        <p className="xs muted" style={{ marginBottom: 0 }}>Cardio percentile uses an approximation for now. Licensed FRIEND reference tables come later.</p>
+        <p className="xs muted" style={{ marginBottom: 0 }}>Cardio is scored from your VO2 max for your age. Health Track shows your own trend over time, never a ranking against other people.</p>
       </div>
       {f.lifts?.length > 0 && (
         <div className="card">

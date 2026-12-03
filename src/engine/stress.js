@@ -1,4 +1,4 @@
-// Stress (Formulas F9): two readings a day, at 9 AM (waking to 9 AM) and 3 PM (9 AM to 3 PM).
+// Stress (Formulas F13): two readings a day, at 9 AM (waking to 9 AM) and 3 PM (9 AM to 3 PM).
 // Only still, awake 5-minute stretches count (fewer than 50 steps, not within 10 minutes after a workout);
 // the wearable adapter hands those stretches over as { hr, hrv? }.
 //
@@ -12,7 +12,7 @@
 // Shaffer and Ginsberg 2017 (5-minute RMSSD windows). Constants are versioned starting values.
 import { round, clamp, mean, addDays } from './util.js';
 
-export const STRESS_VERSION = 'F9 v1';
+export const STRESS_VERSION = 'F13 v1';
 export const READINGS = [
   { id: 'am', label: '9 AM', atMin: 9 * 60, covers: 'waking to 9 AM' },
   { id: 'pm', label: '3 PM', atMin: 15 * 60, covers: '9 AM to 3 PM' },

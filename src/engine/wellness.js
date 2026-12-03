@@ -4,7 +4,7 @@ import { deficitPlan } from './deficit.js';
 
 import {
   clamp, round, median, mad, mean, sum, addDays, circularMeanMin, circularDiffMin,
-  daysBetween, ageFrom,
+  daysBetween, ageFrom, bodyBasis,
 } from './util.js';
 
 export const ENGINE_VERSION = 'v4.2-draft';
@@ -234,8 +234,9 @@ export function activityScore({ profile, stepsByDate, workouts, today, hasSteps 
 // ---------------- F5 nutrition ----------------
 export function energyNeed(profile, today, avgSteps, mvpa7, lifeStage) {
   const age = ageFrom(profile.dob, today);
-  const kg = profile.weightKg || 70;
-  const cm = profile.heightCm || 170;
+  const body = bodyBasis(profile); // estimated when weight or height is missing; never a silent constant
+  const kg = body.kg;
+  const cm = body.cm;
   const base = 10 * kg + 6.25 * cm - 5 * age;
   const eq = profile.sex === 'male' ? 5 : profile.sex === 'female' ? -161 : -78; // F5.1
   const REE = base + eq;
@@ -269,7 +270,7 @@ export function nutritionScore({ profile, meals, caffeine, alcohol, need, bedtim
   if (r < 0.7) E = Math.min(40, 100 - 200 * (0.85 - r));
   else if (Math.abs(r - 1) <= 0.15) E = 100;
   else E = Math.max(20, 100 - 200 * (Math.abs(r - 1) - 0.15));
-  const kg = profile.weightKg || 70;
+  const kg = bodyBasis(profile).kg;
   const pt = proteinTarget || 1.2;
   const P = Math.min(100, (100 * proteinH) / (pt * kg)); // F5.7
   const F = Math.min(100, (100 * fiberH) / ((14 * need) / 1000)); // F5.8
@@ -293,8 +294,8 @@ export function nutritionScore({ profile, meals, caffeine, alcohol, need, bedtim
 }
 
 // ---------------- F6 hydration ----------------
-export function waterTarget(profile, exerciseHours = 0, hot = false) {
-  const base = round(33 * (profile.weightKg || 70) + 500 * exerciseHours, -1);
+export function waterTarget(profile, exerciseHours = 0, hot = false, opts = {}) {
+  const base = round(33 * (opts.kg ?? bodyBasis(profile).kg) + 500 * exerciseHours, -1);
   return round(base * (hot ? 1.1 : 1), -1); // F6.1
 }
 export function hydrationScore({ fluidMl, target }) {
@@ -319,13 +320,13 @@ export function fuse({ sleep, recovery, activity, nutrition, hydration, illness,
     nutrition: nutrition?.score, hydration: hydration?.score,
   };
   const RAW = TW > 0 ? sum(Object.keys(e).map((k) => e[k] * (scores[k] || 0))) / TW : null; // F7.3
-  let CAP = 100, capReason = null; // F7.4
-  if (illness) { CAP = 49; capReason = 'You told us you feel unwell, so today is a Recover day.'; }
+  let CAP = 100, capReason = null, capKind = null; // F7.4
+  if (illness) { CAP = 49; capKind = 'illness'; capReason = 'You told us you feel unwell, so today is a Recover day.'; }
   else if (wearable && z != null && z < -2 && delta != null && delta >= 7) {
-    CAP = 59; capReason = 'HRV is well below your normal and resting heart rate is 7+ bpm above it.';
-  } else if (tstH != null && tstH < 4) { CAP = 59; capReason = 'Under 4 hours of sleep caps today at 59.'; }
+    CAP = 59; capKind = 'hrv'; capReason = 'HRV is well below your normal and resting heart rate is 7+ bpm above it.';
+  } else if (tstH != null && tstH < 4) { CAP = 59; capKind = 'sleep'; capReason = 'Under 4 hours of sleep caps today at 59.'; }
   const WS = eligible && RAW != null ? round(Math.min(RAW, CAP)) : null; // F7.5
-  return { e, TW: round(TW, 3), RAW: RAW == null ? null : round(RAW, 1), CAP, capReason, capped: RAW != null && RAW > CAP, eligible, WS };
+  return { e, TW: round(TW, 3), RAW: RAW == null ? null : round(RAW, 1), CAP, capReason, capKind, capped: RAW != null && RAW > CAP, eligible, WS };
 }
 
 export function readiness(sleep, recovery, LB) {

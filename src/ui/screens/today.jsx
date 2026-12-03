@@ -173,7 +173,7 @@ export function Today() {
         <button className="tile" onClick={() => go('water')}>
           <span className="ico" style={{ background: 'var(--tint-blue)', color: 'var(--blue)', width: 34, height: 34 }}><Icon name="drop" size={18} /></span>
           <span className="xs muted">Hydration</span>
-          <b className="num" style={{ fontSize: 20 }}>{(t.fluid / 1000).toFixed(1)}<span className="small muted"> / {(t.waterTarget / 1000).toFixed(1)} L</span></b>
+          <b className="num" style={{ fontSize: 20 }}>{(t.fluid / 1000).toFixed(1)}<span className="small muted"> / {t.waterRange ? `${(t.waterRange[0] / 1000).toFixed(1)}–${(t.waterRange[1] / 1000).toFixed(1)} L est.` : `${(t.waterTarget / 1000).toFixed(1)} L`}</span></b>
           <div className="progressbar"><i style={{ width: `${Math.min(100, (t.fluid / t.waterTarget) * 100)}%`, background: 'var(--blue)' }} /></div>
         </button>
       </div>
