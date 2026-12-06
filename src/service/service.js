@@ -4,7 +4,7 @@
 // Every method takes the signed-in user's id; storage and adapters are injected.
 
 import { addDays, daysBetween, isoDate, round, mean, sum, uid, fmtHours, minToClock, ageFrom, weekday, clockToMin } from '../engine/util.js';
-import { ENGINE_VERSION, WEIGHTS, BANDS, checkinScore, sessionLoad } from '../engine/wellness.js';
+import { ENGINE_VERSION, WEIGHTS, BANDS, checkinScore, sessionLoad, bandFor } from '../engine/wellness.js';
 import { PRO_ROLES, SHARE, roleByCode, cleanShare, defaultShare, SESSIONS, coachAlerts, suggestSession, sampleAthletes, employerProgram, providerAlerts, samplePatients } from '../engine/pro.js';
 import { predict, phaseOn, SYMPTOMS, FLOWS, cycleLengths } from '../engine/cycle.js';
 import { ACTIONS, LADDER, actionById, habitState, successRate, fill } from '../engine/onething.js';
@@ -19,7 +19,7 @@ import { caloriesBurned, energyBalance } from '../engine/burn.js';
 import { DIETITIAN, cleanSettings, applyDietitian, rdAlerts, sampleMembers } from '../engine/rd.js';
 import { PACES, deficitPlan, deficitSafety, dayDeficit, weekSummary, projection, calorieFloor } from '../engine/deficit.js';
 import { learnedMaintenance, projectionRange, plateauCheck, trendWeights, PROTEIN_DEFICIT_G_PER_KG, WL_VERSION } from '../engine/weightloss.js';
-import { stressBaseline, stressDay, stressAlert, READINGS, STRESS_VERSION } from '../engine/stress.js';
+import { stressBaseline, stressDay, stressAlert, stressBand, READINGS, STRESS_VERSION } from '../engine/stress.js';
 import { sleepPressure, energyDay, energyBand, ENERGY_VERSION } from '../engine/energy.js';
 import { computeCore, buildToday, mergeSources, todaysPlanned, nextTrainingDay, mealIdea, factsFor } from './compute.js';
 
@@ -62,7 +62,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const key = `${u}:${t}:${live ? Math.floor(now().getTime() / 900000) : ''}:${JSON.stringify(data.devices)}:${(data.cycle.periods || []).length}`;
     if (cache.get(u)?.key === key) return cache.get(u).wear;
     const per = {};
-    for (const d of (data.devices || []).filter((x) => x.connected)) {
+    for (const d of (data.devices || []).filter((x) => x.connected && !deviceById(x.id)?.vitals)) {
       per[d.id] = await wearables.fetch({ userId: u, seed: data.profile.seed, device: d.id, provider: d.provider || 'simulated', externalId: data.profile.wearableIds?.[d.provider] || null, phoneSource: d.phoneSource || null, from: addDays(t, -75), to: t, periods: data.profile.simPeriods || null });
     }
     const wear = mergeSources(per, data.devices, data.profile.sourceOverrides || {});
@@ -279,6 +279,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const nt = nextTrainingDay(data, t);
     let planDay = null;
     try { planDay = await todayMealPlan(u, data, c); } catch (e) { planDay = null; }
+    const sa = await statusAt(u, c, t);
     const facts = dayFacts({ planDay,
       date: t, profile: p, day: c.day, c, session: td.session, oneThing: td.oneThing, oneThingRecord: td.oneThingRecord,
       dinnerIdea: idea.name, stepsToday: c.asm.stepsByDate[t] ?? null, nextTrain: nt ? daysBetween(t, nt) : null, proteinPerKg: data.train.plan?.proteinGPerKg,
@@ -289,13 +290,20 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       burned,
       planCategories: planByCategory(facts), checkins: buildCheckins(facts, nowMin()), basedOn: addDays(t, -1),
       date: t, name: p.name, greeting: hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening',
-      status: c.fused.WS, band: c.band, bands: BANDS, eligible: c.fused.eligible, confidence: c.conf, reason: td.reason, vsAvg: td.vsAvg,
-      readiness: c.ready, capped: c.fused.capped, capReason: c.fused.capReason, cap: c.fused.CAP,
-      pillars: {
-        sleep: c.sleep ? Math.round(c.sleep.score) : null, recovery: c.recovery ? Math.round(c.recovery.score) : null,
-        activity: c.activity ? Math.round(c.activity.score) : null, nutrition: c.nutrition ? Math.round(c.nutrition.score) : null,
-        hydration: c.hydration ? Math.round(c.hydration.score) : null,
-      },
+      // The status shown is the one set at the latest alert; the rings below show today so far.
+      status: sa.snap.WS, band: sa.snap.WS != null ? bandFor(sa.snap.WS) : null, bands: BANDS, eligible: sa.snap.WS != null, confidence: c.conf, reason: td.reason, vsAvg: td.avg7 != null && sa.snap.WS != null ? sa.snap.WS - td.avg7 : null,
+      capped: sa.snap.capped, capReason: sa.snap.capReason, cap: sa.snap.cap,
+      statusUpdate: { at: sa.snap.label, moved: sa.snap.moved, next: sa.next?.label || null, live: sa.liveWS, alerts: sa.slots.map((x) => x.label) },
+      pillars: sa.live,
+      nutritionParts: { fuel: c.nut?.fuel ?? null, hydration: c.nut?.hydration ?? null },
+      context: (() => {
+        const chips = [];
+        try { const st = stressFor(data, wear, c, t); const w = stressWord(st, c.checkin); if (w) chips.push({ key: 'mind', text: `Stress: ${w}`, to: 'energy' }); } catch (e) { /* no stress reading yet */ }
+        if (c.cyc.enabled && c.cyc.pred) chips.push({ key: 'cycle', text: `Day ${c.cyc.pred.CD}, ${c.cyc.phase?.label === 'estimated' ? 'estimated ' : ''}${(c.cyc.phase?.phase || '').toLowerCase()}`, to: 'cycle' });
+        if (data.labs.unseen) chips.push({ key: 'labs', text: 'New lab results', to: 'labs' });
+        return chips;
+      })(),
+      targetsNote: p.targetsNote && p.targetsNote.date >= addDays(t, -1) ? p.targetsNote : null,
       oneThing: td.oneThing, oneThingRecord: td.oneThingRecord, keepDoing: td.keepDoing, habit: { focus: td.habit.focus, backOff: td.habit.backOff },
       session: td.session, plan: plan.slice(0, 4), steps7, stepTarget: c.activity?.target || 8000,
       mealIdea: { ...idea, ...ideaTot, items: idea.items.map((i) => ({ ...i, name: findFood(i.foodId)?.name })) },
@@ -304,8 +312,250 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       cycle: c.cyc.enabled && c.cyc.pred ? { day: c.cyc.pred.CD, phase: c.cyc.phase?.phase, label: c.cyc.phase?.label, next: c.cyc.pred.next } : null,
       fluid, waterTarget: c.wt, engineVersion: ENGINE_VERSION, evening: hour >= 17,
       entitlements: entitlements(p),
-      energy: (() => { try { const st = stressFor(data, wear, c, t); const e = energyFor(data, wear, c, t, st); return e ? { now: e.now, band: e.band, goodUntilMin: e.goodUntilMin, stressPm: st.pm.value, stressAm: st.am.value } : null; } catch (err) { return null; } })(),
+      energy: (() => { try { const st = stressFor(data, wear, c, t); const e = energyFor(data, wear, c, t, st); return e ? { now: e.now, band: e.band, goodUntilMin: e.goodUntilMin, stressPm: st.pm.value, stressAm: st.am.value, said: e.checkinEnergy ? ['', 'very low', 'low', 'okay', 'good', 'great'][e.checkinEnergy] : null } : null; } catch (err) { return null; } })(),
     };
+  }
+
+  // ---------------- Wellness Status alerts (Ram, 5 Dec) ----------------
+  // The status changes only at four alerts: 6 AM (after waking and sleep sync), 12 PM, 5 PM and 9 PM
+  // (9 PM moves earlier so it never lands within 90 minutes of bedtime). Logs between alerts fill the
+  // pillar rings as "today so far"; the status itself waits for the next alert.
+  function alertSlots(c) {
+    const wake = c.night?.bedEndMin;
+    const am = Math.max(360, wake != null && wake < 720 ? wake + 10 : 360);
+    let bed = c.bed;
+    if (bed < 720) bed += 1440;
+    const eve = Math.max(18 * 60, Math.min(21 * 60, bed - 90));
+    return [
+      { id: 'am', min: am, label: alertLabel(am) },
+      { id: 'noon', min: 720, label: '12 PM' },
+      { id: 'pm', min: 1020, label: '5 PM' },
+      { id: 'eve', min: eve, label: alertLabel(eve) },
+    ];
+  }
+  function pillarsOf(c) {
+    return {
+      sleep: c.sleep ? Math.round(c.sleep.score) : null, recovery: c.recovery ? Math.round(c.recovery.score) : null,
+      activity: c.activity ? Math.round(c.activity.score) : null, nutrition: c.nut ? Math.round(c.nut.score) : null,
+    };
+  }
+  const PILLAR_NAME = { sleep: 'Sleep', recovery: 'Recovery', activity: 'Activity', nutrition: 'Nutrition' };
+  function movedLine(prev, snap, c) {
+    if (!prev) {
+      if (snap.WS == null) return 'Check in to get your status. Three taps is enough.';
+      if (snap.slot !== 'am') return 'Set from last night\'s sleep, your recovery and everything logged so far today.';
+      return c.checkin ? 'Last night\'s sleep, your recovery and your check-in set this morning\'s status.' : 'Last night\'s sleep and your recovery set this morning\'s status.';
+    }
+    if (prev.WS == null && snap.WS != null) return 'Your check-in gave you a status for today.';
+    const ch = Object.keys(snap.pillars).map((k) => ({ k, d: (snap.pillars[k] ?? 0) - (prev.pillars?.[k] ?? 0) })).filter((x) => Math.abs(x.d) >= 3).sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+    const names = ch.slice(0, 2).map((x) => PILLAR_NAME[x.k]);
+    const who = names.length === 2 ? `${names[0]} and ${names[1]}` : names[0];
+    const dWS = (snap.WS ?? 0) - (prev.WS ?? 0);
+    if (!who && dWS === 0) return `No change since ${prev.label}.`;
+    if (snap.band && snap.band !== prev.band) return `${who || 'Today so far'} moved you to ${snap.band}.`;
+    return `${who || 'Today so far'} moved you ${dWS >= 0 ? 'up' : 'down'} ${Math.abs(dWS)} since ${prev.label}.`;
+  }
+  async function statusAt(u, c, t) {
+    const slots = alertSlots(c);
+    const nm = nowMin();
+    const cur = [...slots].reverse().find((s) => s.min <= nm) || slots[0];
+    const next = slots.find((s) => s.min > nm) || null;
+    const days = (await store.get(u, 'days')) || {};
+    const rec = (days[t] ||= {});
+    const log = rec.statusLog || [];
+    let snap = log[log.length - 1];
+    const live = pillarsOf(c);
+    // The morning alert waits for the check-in and for sleep to sync, so both can still change it.
+    const morningRedo = snap && snap.slot === 'am' && cur.id === 'am' && ((!snap.checkin && !!c.checkin) || (!snap.slept && !!c.night) || snap.illness !== c.illness);
+    if (!snap || snap.slot !== cur.id || morningRedo || (snap.WS == null && c.fused.WS != null)) {
+      const prev = morningRedo ? log[log.length - 2] : snap;
+      const WS = c.fused.WS;
+      const fresh = { slot: cur.id, label: cur.label, WS, band: WS != null ? bandFor(WS).name : null, pillars: live, checkin: !!c.checkin, slept: !!c.night, illness: c.illness, capped: c.fused.capped, capReason: c.fused.capReason, cap: c.fused.CAP };
+      fresh.moved = movedLine(prev && prev.slot !== cur.id ? prev : (morningRedo ? null : prev), fresh, c);
+      rec.statusLog = [...log.filter((x) => x.slot !== cur.id), fresh];
+      await save(u, 'days', days);
+      snap = fresh;
+    }
+    return { snap, cur, next, live, liveWS: c.fused.WS, slots };
+  }
+
+  function stressWord(st, checkin) {
+    const v = st?.day ?? st?.pm?.value ?? st?.am?.value;
+    if (v != null) return stressBand(v)?.name || null;
+    if (checkin?.stress != null) return ['At rest', 'At rest', 'Low', 'Medium', 'High', 'High'][Math.round(checkin.stress)] || null;
+    return null;
+  }
+  const trendWord = (now, normal, tol) => (now == null || normal == null ? null : now - normal > tol ? 'Higher' : normal - now > tol ? 'Lower' : 'Usual');
+
+  // ---------------- Progress: the Trackers board (6 area cards) ----------------
+  async function trackers(u) {
+    const { data, wear } = await ctx(u);
+    const t = today();
+    const p = data.profile;
+    const c = computeCore(data, wear, t);
+    const hist = [];
+    for (let i = 6; i >= 1; i--) hist.push(computeCore(data, wear, addDays(t, -i)));
+    hist.push(c);
+    const ser = (fn) => hist.map((h) => { const v = fn(h); return v == null ? null : Math.round(v); });
+    const avg = (arr) => { const v = arr.slice(0, -1).filter((x) => x != null); return v.length ? mean(v) : null; };
+    const card = (key, score, series, rest) => ({ key, score, band: score != null ? bandFor(score).name : null, trend: trendWord(score, avg(series), 5), series, ...rest });
+    const sleepS = ser((h) => h.sleep?.score);
+    const recS = ser((h) => h.recovery?.score);
+    const actS = ser((h) => h.activity?.score);
+    const nutS = ser((h) => h.nut?.score);
+    const gap = c.sleep ? Math.round((c.sleep.t - c.N.N) * 60) : null;
+    const wl = trendWeights(p.weightLog || []);
+    const wNow = wl.length ? wl[wl.length - 1] : null;
+    const w28 = wl.find((x) => x.date >= addDays(t, -28));
+    const lastWeigh = (p.weightLog || []).slice(-1)[0] || null;
+    const st = (() => { try { return stressFor(data, wear, c, t); } catch (e) { return null; } })();
+    const en = (() => { try { return energyFor(data, wear, c, t, st); } catch (e) { return null; } })();
+    const mindWord = stressWord(st, c.checkin);
+    const said = c.checkin?.energy != null ? ['', 'very low', 'low', 'okay', 'good', 'great'][Math.round(c.checkin.energy)] : null;
+    const scored = [
+      card('sleep', c.sleep ? Math.round(c.sleep.score) : null, sleepS, {
+        source: c.night ? (c.night.source === 'manual' ? 'Entered by you' : 'Synced') : 'Not yet',
+        sentence: gap == null ? 'Building. Wear your device to bed or add last night in your check-in.' : Math.abs(gap) < 15 ? `${fmtHours(c.sleep.t)}, right on your need` : gap < 0 ? `${fmtHours(c.sleep.t)}, ${Math.abs(gap)} min under your need` : `${fmtHours(c.sleep.t)}, ${gap} min over your need`,
+        to: 'sleep',
+      }),
+      card('recovery', c.recovery ? Math.round(c.recovery.score) : null, recS, {
+        source: c.recovery?.mode === 'wearable' ? 'Synced' : c.recovery ? 'Entered by you' : 'Not yet',
+        sentence: !c.recovery ? 'Building. Do your morning check-in.' : c.recovery.z != null ? `HRV ${c.recovery.z <= -0.5 ? 'below' : c.recovery.z >= 0.5 ? 'above' : 'close to'} your usual${c.recovery.adjusted ? ', adjusted for your cycle' : ''}` : 'From your check-in until your normal is learned',
+        to: 'recovery', action: !c.checkin ? { label: 'Check in', sheet: 'checkin' } : null,
+      }),
+      card('activity', c.activity ? Math.round(c.activity.score) : null, actS, {
+        source: c.hasWearable || Object.keys(c.asm.stepsByDate).length ? 'Synced' : 'Entered by you',
+        sentence: c.activity ? `${c.activity.mvpa7} of 150 active minutes this week` : 'Building. Steps and workouts fill this in.',
+        weight: wNow ? { trendKg: wNow.trend, change28: w28 ? round(wNow.trend - w28.trend, 1) : null, last: lastWeigh?.date, units: p.units || 'metric' } : null,
+        to: 'activity', action: !lastWeigh || daysBetween(lastWeigh.date, t) > 6 ? { label: 'Log weight', sheet: 'weight' } : null,
+      }),
+      // Nutrition fills through the day, so it shows "So far" instead of a band, and no trend against full days.
+      card('nutrition', c.nut ? Math.round(c.nut.score) : null, nutS, {
+        band: c.nut ? 'So far' : null, trend: null,
+        source: (c.day.meals || []).length || (c.day.water || []).length ? 'Logging today' : 'Not yet',
+        sentence: c.nut ? `Fuel ${c.nut.fuel ?? '--'} · Water ${round(c.fluid / 1000, 1)} of ${round(c.wt / 1000, 1)} L` : 'Building. Log a meal or a glass of water.',
+        water: { ml: c.fluid, target: c.wt },
+        to: 'nutrition', action: !(c.day.meals || []).length ? { label: 'Log a meal', to: 'food' } : null,
+      }),
+    ];
+    const cyc = c.cyc.enabled && c.cyc.pred ? c.cyc : null;
+    const context = [
+      { key: 'mind', word: mindWord || 'Building', source: c.hasWearable ? 'Synced' : c.checkin ? 'Entered by you' : 'Not yet',
+        sentence: [en ? `Energy ${en.now} now` : null, said ? `You said: ${said} this morning` : null].filter(Boolean).join('. ') || 'Your check-in sets this until a wearable is connected.',
+        series: (() => { try { const out = []; for (const h of hist) { const s = stressFor(data, wear, h, h.date); out.push(s.day ?? null); } return out; } catch (e) { return []; } })(),
+        to: 'energy' },
+    ];
+    if (cyc) context.push({ key: 'cycle', word: `Day ${cyc.pred.CD}`, source: 'Entered by you', sentence: `${cyc.phase?.label === 'estimated' ? 'Estimated ' : ''}${(cyc.phase?.phase || '').toLowerCase()}${cyc.phase?.phase === 'Luteal' ? ': lower HRV is expected' : ''}`.replace(/^./, (x) => x.toUpperCase()), to: 'cycle' });
+    const add = [];
+    if (!cyc && p.sex !== 'male') add.push({ key: 'cycle', label: 'Add cycle tracking', to: 'cycle' });
+    return { scored, context, add, status: c.fused.WS };
+  }
+
+  // ---------------- Activity & Fitness area screen ----------------
+  async function activityDetail(u) {
+    const { data, wear } = await ctx(u);
+    const t = today();
+    const p = data.profile;
+    const c = computeCore(data, wear, t);
+    const steps14 = [];
+    for (let i = 13; i >= 0; i--) { const d = addDays(t, -i); steps14.push({ date: d, steps: c.asm.stepsByDate[d] ?? null }); }
+    const wl = trendWeights(p.weightLog || []);
+    const recent = wl.filter((x) => x.date >= addDays(t, -60));
+    const wNow = wl.length ? wl[wl.length - 1] : null;
+    const w28 = wl.find((x) => x.date >= addDays(t, -28));
+    const fit = data.train.plan || c.asm.workouts.length ? fitnessScore({ profile: p, today: t, nights: c.asm.nights, workouts: c.asm.workouts, sets: data.train.sets, tests: data.train.tests }) : null;
+    return {
+      score: c.activity ? Math.round(c.activity.score) : null, band: c.activity ? bandFor(c.activity.score).name : null,
+      steps: c.activity?.steps ?? null, stepTarget: c.activity?.target || 8000, mvpa7: c.activity?.mvpa7 ?? 0, strength: c.activity?.strengthSessions ?? 0,
+      steps14, fitness: fit ? { FS: fit.FS, confidence: fit.confidence } : null,
+      weight: { log: recent, trendKg: wNow?.trend ?? null, change28: wNow && w28 ? round(wNow.trend - w28.trend, 1) : null, goal: p.weightGoal || 'maintain', units: p.units || 'metric', logged: wl.length > 0 },
+      targetsNote: p.targetsNote && p.targetsNote.date >= addDays(t, -1) ? p.targetsNote : null,
+      entitlements: entitlements(p),
+    };
+  }
+
+  // ---------------- Care: Biomarker Foundation, Longevity, Vitals ----------------
+  function simulatedVitals(seed, kind, t) {
+    const out = [];
+    let h = 0;
+    for (const ch of `${seed}:${kind}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const r = () => { h = (h * 1664525 + 1013904223) >>> 0; return h / 4294967296; };
+    const base = kind === 'bp' ? [114 + r() * 12, 72 + r() * 8] : [88 + r() * 10];
+    for (let i = 29; i >= 0; i--) {
+      const d = addDays(t, -i);
+      if (kind === 'bp') out.push({ date: d, sys: Math.round(base[0] + (r() - 0.5) * 12), dia: Math.round(base[1] + (r() - 0.5) * 8) });
+      else out.push({ date: d, avg: Math.round(base[0] + (r() - 0.5) * 10), tir: Math.round(88 + r() * 10) });
+    }
+    return out;
+  }
+  function vitalCard(points, key, tol) {
+    const vals = points.map((x) => x[key]);
+    const normal = mean(vals.slice(0, -7));
+    const sd = Math.sqrt(mean(vals.slice(0, -7).map((v) => (v - normal) ** 2))) || 1;
+    const now = mean(vals.slice(-7));
+    return { now: Math.round(now), normal: Math.round(normal), trend: trendWord(now, normal, tol), discuss: Math.abs(now - normal) > 2.5 * sd };
+  }
+
+  async function care(u) {
+    const { data, wear } = await ctx(u);
+    const t = today();
+    const p = data.profile;
+    const c = computeCore(data, wear, t);
+    const ent = entitlements(p);
+    const fs = foundationScore(data.labs.results || [], t);
+    // Long view: the same stored values as Recovery and Activity, over months instead of days.
+    const nights = c.asm.nights.filter((n) => n.rhr || n.hrv || n.vo2max);
+    const weekly = [];
+    for (let w = 9; w >= 0; w--) {
+      const from = addDays(t, -7 * w - 6), to = addDays(t, -7 * w);
+      const ns = nights.filter((n) => n.date >= from && n.date <= to);
+      const m = (k) => { const v = ns.map((n) => n[k]).filter((x) => x != null); return v.length ? round(mean(v), 1) : null; };
+      weekly.push({ week: from, rhr: m('rhr'), hrv: m('hrv'), vo2: m('vo2max') });
+    }
+    const metric = (k, tol, unit, name) => {
+      const v = weekly.map((x) => x[k]);
+      const have = v.filter((x) => x != null);
+      if (have.length < 3) return { key: k, name, unit, building: true };
+      const recent = mean(v.slice(-4).filter((x) => x != null));
+      const earlier = mean(v.slice(0, -4).filter((x) => x != null));
+      return { key: k, name, unit, now: round(recent, 1), normal: round(earlier, 1), trend: trendWord(recent, earlier, tol), series: v };
+    };
+    const longView = c.hasWearable
+      ? { building: false, metrics: [metric('rhr', 1.5, 'bpm', 'Resting heart rate'), metric('hrv', 3, 'ms', 'HRV'), metric('vo2', 0.8, '', 'VO2max')], weeks: weekly.length }
+      : { building: true };
+    let weight = null;
+    try {
+      const d = await deficit(u);
+      const wl = trendWeights(p.weightLog || []);
+      const wNow = wl.length ? wl[wl.length - 1] : null;
+      weight = {
+        goal: p.weightGoal || 'maintain', enabled: !!d.enabled, hidden: !!d.hidden, paused: !!d.paused,
+        trendKg: wNow?.trend ?? null, change28: d.v2?.change28 ?? null, targetKg: p.targetWeightKg || null,
+        target: d.eff?.target ?? null, daily: d.eff?.daily ?? null, maintenance: d.v2?.maintenance ?? null, learned: !!d.v2?.learned,
+        left: d.today?.left ?? null, trend: (d.v2?.trend || []).map((x) => ({ date: x.date, kg: x.kg, trend: x.trend })), units: p.units || 'metric',
+      };
+    } catch (e) { weight = null; }
+    const vit = (data.devices || []).filter((x) => x.connected && deviceById(x.id)?.vitals);
+    const has = (k) => vit.some((x) => deviceById(x.id).vitals === k);
+    const bp = has('bp') ? simulatedVitals(p.seed || u, 'bp', t) : null;
+    const gl = has('glucose') ? simulatedVitals(p.seed || u, 'glucose', t) : null;
+    const vitals = {
+      bp: bp ? { ...vitalCard(bp, 'sys', 4), dia: vitalCard(bp, 'dia', 3), points: bp, source: vit.find((x) => deviceById(x.id).vitals === 'bp')?.name } : null,
+      glucose: gl ? { ...vitalCard(gl, 'avg', 4), tir: gl[gl.length - 1].tir, points: gl, source: vit.find((x) => deviceById(x.id).vitals === 'glucose')?.name } : null,
+    };
+    let rd = null;
+    try { const r = await myDietitian(u); rd = r?.dietitian ? { name: r.dietitian.name, nextVisit: r.nextVisit || null } : null; } catch (e) { rd = null; }
+    const labsDoc = (await store.get(u, 'labs')) || {};
+    return {
+      foundation: { score: fs.score, testDate: fs.testDate, markers: fs.panelCoverage, worth: (fs.rows || []).filter((r) => r.status === 'Worth a look').length, top: (fs.rows || []).slice(0, 3).map((r) => ({ key: r.key, name: r.name, status: r.status })), isNew: !!labsDoc.unseen },
+      checkupList: MARKERS.map((m) => m.name),
+      longView, weight, vitals, dietitian: rd, entitlements: ent, hasWearable: c.hasWearable,
+    };
+  }
+  async function markLabsSeen(u) {
+    const lb = await store.get(u, 'labs');
+    if (lb?.unseen) { lb.unseen = false; await save(u, 'labs', lb); }
+    return { ok: true };
   }
 
   async function checkin(u, ci) {
@@ -384,7 +634,9 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const y = days[addDays(today(), -1)]?.meals || [];
     const m = nowMin();
     const ranked = y.slice().sort((a, b) => Math.abs(a.minute - m) - Math.abs(b.minute - m));
+    const cyc = await store.get(u, 'cycle');
     return {
+      cycleOn: !!cyc?.enabled,
       sameAsYesterday: ranked.slice(0, 2).map((x) => ({ name: x.name, items: x.items.map(({ foodId, grams }) => ({ foodId, grams, name: findFood(foodId)?.name })), kcal: x.kcal })),
       saved: (p.savedMeals || []).map((s) => ({ ...s, kcal: mealTotals(s.items).kcal })),
     };
@@ -442,6 +694,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
         { key: 'biomarkers', name: 'Biomarkers', score: labs.score, source: labs.score != null ? 'PDF upload' : 'Not yet', detail: labs.score != null ? `Tested ${labs.testDate}` : 'Upload a lab PDF' },
       ],
       explained: explain(c, td),
+      alert: await (async () => { const sa = await statusAt(u, c, t); return { status: sa.snap.WS, at: sa.snap.label, moved: sa.snap.moved, next: sa.next?.label || null }; })(),
       entitlements: entitlements(data.profile),
     };
   }
@@ -452,8 +705,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       { key: 'sleep', name: 'Sleep', score: c.sleep?.score, w: WEIGHTS.sleep, eff: e.sleep, driver: c.sleep ? `${fmtHours(c.sleep.t)} vs a need of ${fmtHours(c.N.N)}; quality from ${c.sleep.qSource}` : 'No sleep data yet' },
       { key: 'recovery', name: 'Recovery', score: c.recovery?.score, w: WEIGHTS.recovery, eff: e.recovery, driver: c.recovery ? (c.recovery.mode === 'wearable' ? `HRV ${c.recovery.z > 0 ? '+' : ''}${c.recovery.z} SD, resting HR ${c.recovery.delta > 0 ? '+' : ''}${c.recovery.delta} bpm vs your normal${c.recovery.CHK != null ? ', check-in ' + Math.round(c.recovery.CHK) : ''}${c.recovery.adjusted ? ' (cycle-adjusted)' : ''}` : `Check-in ${Math.round(c.recovery.CHK ?? c.recovery.score)}${c.recovery.mode === 'calibrating' ? ', baseline still building' : ''}`) : 'Do your morning check-in' },
       { key: 'activity', name: 'Activity', score: c.activity?.score, w: WEIGHTS.activity, eff: e.activity, driver: c.activity ? `${c.activity.steps != null ? c.activity.steps.toLocaleString() + ' steps yesterday, ' : ''}${c.activity.mvpa7} of 150 min this week, ${c.activity.strengthSessions} strength session${c.activity.strengthSessions === 1 ? '' : 's'}` : 'No movement data yet' },
-      { key: 'nutrition', name: 'Fuel', score: c.nutrition?.score, w: WEIGHTS.nutrition, eff: e.nutrition, driver: c.nutrition ? `${c.nutrition.confirmed + c.nutrition.unconfirmed} of ${c.nutrition.usual} meals logged, so it counts ${Math.round(c.nutrition.cov * 100)}% of its weight` : 'Log a meal to add Fuel' },
-      { key: 'hydration', name: 'Hydration', score: c.hydration?.score, w: WEIGHTS.hydration, eff: e.hydration, driver: c.hydration ? `${c.fluid} of ${c.wt} ml` : 'Log water to add it' },
+      { key: 'nutrition', name: 'Nutrition', score: c.nut?.score, w: WEIGHTS.nutrition + WEIGHTS.hydration, eff: (e.nutrition || 0) + (e.hydration || 0), driver: c.nut ? [c.nutrition ? `Fuel ${Math.round(c.nutrition.score)} from ${c.nutrition.confirmed + c.nutrition.unconfirmed} of ${c.nutrition.usual} meals (food counts up to 15%, scaled by what you log)` : 'No meals logged yet, so food does not count today', c.hydration ? `water ${round(c.fluid / 1000, 1)} of ${round(c.wt / 1000, 1)} L (10%)` : 'no water logged yet'].join('; ') : 'Log a meal or water to add Nutrition' },
     ].map((r) => ({ ...r, score: r.score == null ? null : Math.round(r.score), contrib: r.score == null ? 0 : round((r.eff * r.score) / (c.fused.TW || 1), 1), gap: r.score == null ? 0 : round(Math.max(0, 80 - r.score) * r.eff, 2) }));
     const lever = rows.slice().sort((a, b) => b.gap - a.gap)[0];
     return {
@@ -523,6 +775,8 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       score: c.nutrition, showCalories, idea: { ...idea, ...mealTotals(idea.items), items: idea.items.map((i) => ({ ...i, name: findFood(i.foodId)?.name })) },
       burn: (() => { const b = burnFor(data, c, t); const eatenK = meals.length ? round(tot.kcal) : 0; return { ...b, eaten: eatenK, net: energyBalance({ eatenKcal: eatenK, burnedKcal: b.total }), fullDay: data.profile.weightGoal === 'lose' ? round(c.en.REE * c.en.AF) : round(c.en.need) }; })(),
       water: { fluid: c.fluid, target: c.wt, logs: c.day.water || [] }, caffeine: { logs: c.day.caffeine || [], cutoffMin: c.bed - 8.8 * 60, bed: c.bed }, days7,
+      pillar: c.nut, hydration: c.hydration, alcohol: c.day.alcohol || 0, lateCaffeine: !!c.nutrition?.lateCaf,
+      targetsNote: data.profile.targetsNote && data.profile.targetsNote.date >= addDays(t, -1) ? data.profile.targetsNote : null,
     };
   }
 
@@ -1025,7 +1279,7 @@ Request: ${req}`;
     const sp = sleepPressure({ nights, date, wakeMin, bedMin });
     const isToday = date === today();
     const workouts = c.asm.workouts.filter((w) => w.date === date);
-    const e = energyDay({ S_wake: sp.S_wake, recovery: c.recovery?.score, wakeMin, bedMin, nowMin: isToday ? nowMin() : bedMin + 1440, stress, workouts });
+    const e = energyDay({ S_wake: sp.S_wake, recovery: c.recovery?.score, wakeMin, bedMin, nowMin: isToday ? nowMin() : bedMin + 1440, stress, workouts, checkinEnergy: c.checkin?.energy ?? null });
     if (!e) return null;
     return { ...e, wakeMin, bedMin, tstH: sp.tstH, source: c.hasWearable ? 'wearable' : 'phone', confidence: c.hasWearable && night?.hrv ? 'High' : 'Medium' };
   }
@@ -1161,10 +1415,19 @@ Request: ${req}`;
     if (!(w >= 30 && w <= 300)) throw new Error('Please enter a weight between 30 and 300 kg.');
     const p = await store.get(u, 'profile');
     const t = today();
-    p.weightKg = w;
+    const before = p.weightKg || null;
     p.weightLog = [...(p.weightLog || []).filter((x) => x.date !== t), { date: t, kg: w }].slice(-120);
+    // Targets follow the smoothed trend, not a single weigh-in, so one heavy morning never moves protein or water.
+    const tr = trendWeights(p.weightLog);
+    p.weightKg = round(tr[tr.length - 1].trend, 1);
+    const pt = (await store.get(u, 'train'))?.plan?.proteinGPerKg || 1.2; // same factor the Nutrition screen uses
+    const tgt = (kg) => ({ protein: round(pt * kg), water: Math.round((33 * kg) / 10) * 10 });
+    if (before) {
+      const a = tgt(before), b = tgt(p.weightKg);
+      if (a.protein !== b.protein || Math.abs(a.water - b.water) >= 50) p.targetsNote = { date: t, from: a, to: b, trendKg: p.weightKg };
+    }
     await save(u, 'profile', p);
-    return { ok: true };
+    return { ok: true, trendKg: p.weightKg, targetsNote: p.targetsNote?.date === t ? p.targetsNote : null };
   }
 
   // ---------------- Health Genie ----------------
@@ -1489,6 +1752,7 @@ Request: ${req}`;
       lb.results.push({ key: m.key, value: Number(m.value), unit: m.unit, date: testDate, confirmed: true, source: 'PDF upload' });
     }
     lb.reports.push({ id: uid('lab'), date: testDate, name: fileName || 'Lab report.pdf', markers: markers.filter((x) => x.confirmed).length });
+    lb.unseen = true; // shows "New lab results" on Today once
     await save(u, 'labs', lb);
     return labs(u);
   }
@@ -1665,12 +1929,14 @@ Request: ${req}`;
   return {
     bootstrap, completeOnboarding, seedDemoPersona, getToday, checkin, oneThingRespond, oneThingOutcome,
     logMeal, deleteMeal, logWater, logCaffeine, logAlcohol, logSupplement, undoLast, logMenu, analyzeFood, searchFood,
-    insights, sleepDetail, recoveryDetail, nutritionDay, genieChat, genieStream, genieAction, flagAnswer, getMemory, updateMemory, geniePacket,
+    insights, trackers, activityDetail, care, markLabsSeen, sleepDetail, recoveryDetail, nutritionDay, genieChat, genieStream, genieAction, flagAnswer, getMemory, updateMemory, geniePacket,
     progress, updateGoals, train, setTrainingGoal, logSet, logWorkout, deleteWorkout, overrideSession, logFitnessTest,
     labs, readLabReport, confirmLabs, cycle, setCycle, logCycleDay, deleteCycleData,
     profileHub, saveProfile, updateSetup, mealPlan, mealPlanAction, adjustMealPlan, rdRoster, rdMember, rdSave, rdNote, rdMessage, myDietitian, memberMessage, careTeam, careLookup, careConnect, careStop, careDecline, coachRoster, coachAthlete, coachSet, coachNote, coachAnnounce, employerDash, employerAnnounce, employerChallenge, providerRoster, providerPatient, providerAct, energyStress, deficit, setDeficitGoal, logWeight, devices, devicesCatalog, connectDevice, disconnectDevice, mobileHealthToken, wearableReport, exportData, deleteAccount, subscription, phoneEstimate, baseline,
   };
 }
+
+function alertLabel(m) { const h = Math.floor(m / 60) % 24; const mm = Math.round(m % 60); return `${h % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`; }
 
 function mealName(m) { return m < 10 * 60 + 30 ? 'Breakfast' : m < 15 * 60 ? 'Lunch' : m < 17 * 60 + 30 ? 'Snack' : 'Dinner'; }
 

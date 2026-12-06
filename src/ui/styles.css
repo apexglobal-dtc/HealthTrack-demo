@@ -22,6 +22,9 @@ body { background: var(--page-bg); color: var(--page-fg); font-family: var(--fon
   --wash: #E3F2F4;
   --tint-violet: rgba(10,127,166,.11); --tint-teal: rgba(18,165,160,.12); --tint-green: rgba(30,158,102,.12);
   --tint-amber: rgba(217,138,28,.13); --tint-coral: rgba(224,86,63,.12); --tint-blue: rgba(27,167,201,.12);
+  /* area colours: Mind, Cycle and Metabolism (the old "Readiness Teal" is now Metabolism) */
+  --mind: #7A6CC9; --cycle: #C8508C; --metabolism: #12A5A0;
+  --tint-sleep: rgba(85,99,217,.12); --tint-mind: rgba(122,108,201,.12); --tint-cycle: rgba(200,80,140,.12); --tint-metabolism: rgba(18,165,160,.12);
   color-scheme: light;
 }
 /* ---------- app tokens: night (Midnight) ---------- */
@@ -36,6 +39,8 @@ body { background: var(--page-bg); color: var(--page-fg); font-family: var(--fon
   --wash: #06142A;
   --tint-violet: rgba(92,207,224,.15); --tint-teal: rgba(79,216,207,.14); --tint-green: rgba(61,214,140,.14);
   --tint-amber: rgba(245,184,81,.15); --tint-coral: rgba(255,122,102,.15); --tint-blue: rgba(108,198,240,.15);
+  --mind: #B1A6FF; --cycle: #F08BBE; --metabolism: #4FD8CF;
+  --tint-sleep: rgba(154,166,255,.15); --tint-mind: rgba(177,166,255,.15); --tint-cycle: rgba(240,139,190,.15); --tint-metabolism: rgba(79,216,207,.14);
   color-scheme: dark;
 }
 
@@ -316,3 +321,5 @@ textarea.input { height: auto; padding: 12px 14px; }
   .pro-hide-sm { display: none; }
 }
 .device.pro .toast { left: auto; right: 24px; max-width: 420px; }
+/* Care tab section headings */
+.care-h { display: flex; align-items: center; gap: 8px; font-size: 17px; margin: 10px 2px -2px; letter-spacing: -.01em; }

@@ -43,17 +43,22 @@ export function sleepPressure({ nights, date, wakeMin, bedMin, days = 21 }) {
 }
 
 // Energy at minute m of the day, and the curve from waking to bedtime (hourly).
-export function energyDay({ S_wake, recovery, wakeMin, bedMin, nowMin, stress, workouts = [] }) {
+// checkinEnergy (1 to 5): the morning answer anchors the gauge, so "I feel low" never starts the day at 80.
+export const CHECKIN_ENERGY_START = [null, 25, 40, 60, 78, 92];
+export function energyDay({ S_wake, recovery, wakeMin, bedMin, nowMin, stress, workouts = [], checkinEnergy = null }) {
   if (S_wake == null) return null;
   const R = recovery ?? 60;
   const mult = 0.6 + 0.4 * (R / 100);
+  const modelWake = 100 * (1 - S_wake) * mult;
+  const anchor = CHECKIN_ENERGY_START[Math.round(checkinEnergy)] ?? null;
+  const shift = anchor == null ? 0 : 0.7 * anchor + 0.3 * modelWake - modelWake;
   const am = stress?.am?.value, pm = stress?.pm?.value;
   const rest = Math.min(10, (am != null && am <= 25 ? 5 : 0) + (pm != null && pm <= 25 ? 5 : 0));
   const stressAt = (m) => (m < 15 * 60 ? am : pm ?? am);
   const at = (m, upTo) => {
     const t = Math.max(0, (m - wakeMin) / 60);
     const S = 1 - (1 - S_wake) * Math.exp(-t / TAU_RISE);
-    const base = 100 * (1 - S) * mult;
+    const base = 100 * (1 - S) * mult + shift;
     // stress drain, hour by hour, only for time that has passed and is covered by a reading
     let sd = 0;
     const until = Math.min(m, upTo);
@@ -85,6 +90,7 @@ export function energyDay({ S_wake, recovery, wakeMin, bedMin, nowMin, stress, w
   const goodUntilMin = good.length ? good[good.length - 1].min : null;
   return {
     version: ENERGY_VERSION, now: now.v, band: energyBand(now.v), atWake: wake.v, curve, goodUntilMin,
+    fromCheckin: anchor != null, checkinEnergy: anchor == null ? null : Math.round(checkinEnergy),
     parts: { sleepPressure: round(S_wake, 2), recovery: R, base: now.base, stressDrain: now.stressDrain, activityDrain: now.activityDrain, rest },
   };
 }

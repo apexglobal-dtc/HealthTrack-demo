@@ -4,21 +4,22 @@ import { AppCtx, Icon, asset, useHold, Sheet } from './kit.jsx';
 import { Splash, Welcome, Trial, Auth, WelcomeBack } from './screens/welcome.jsx';
 import { Onboarding, SetupEdit } from './screens/onboarding.jsx';
 import { MealPlan } from './screens/mealplan.jsx';
-import { Today, CheckinSheet, Baseline } from './screens/today.jsx';
-import { Insights, StatusExplained, SleepDetail, RecoveryDetail, Nutrition, Deficit } from './screens/insights.jsx';
+import { Today, CheckinSheet, Baseline, WeightSheet } from './screens/today.jsx';
+import { StatusExplained, SleepDetail, RecoveryDetail, ActivityDetail, Nutrition, Deficit } from './screens/insights.jsx';
 import { EnergyStress } from './screens/energy.jsx';
 import { LogSheet, FoodPhoto, WaterCaffeine, VoiceLog } from './screens/log.jsx';
 import { Genie, Memory, VoiceGenie } from './screens/genie.jsx';
-import { Progress, Goals, WeeklyReview } from './screens/progress.jsx';
+import { Progress, Momentum, Goals, WeeklyReview } from './screens/progress.jsx';
+import { Care } from './screens/care.jsx';
 import { Train, SetLogger, LiveActivity, WorkoutHistory, ManualWorkout, FitnessScore, LoadBalance, TrainingSetup } from './screens/train.jsx';
 import { Labs, LabUpload, MarkerDetail } from './screens/labs.jsx';
 import { Cycle, CycleLog } from './screens/cycle.jsx';
 import { RdDashboard, RdMember, MyDietitian } from './screens/dietitian.jsx';
 import { ProBar, ProSignIn, CoachDashboard, CoachAthlete, EmployerDashboard, ProviderDashboard, ProviderPatient, CareTeam, CareJoin, PRO_ROUTE_ROLE } from './screens/pro.jsx';
-import { Profile, Devices, Privacy, DeleteAccount, Plans, CancelOffer, About } from './screens/profile.jsx';
+import { Profile, Devices, Privacy, DeleteAccount, Plans, CancelOffer, About, Glossary } from './screens/profile.jsx';
 
 const ROUTES = {
-  today: Today, insights: Insights, genie: Genie, progress: Progress, profile: Profile,
+  today: Today, insights: Progress, genie: Genie, progress: Progress, care: Care, profile: Profile, momentum: Momentum, activity: ActivityDetail, glossary: Glossary,
   status: StatusExplained, energy: EnergyStress, deficit: Deficit, mealplan: MealPlan, sleep: SleepDetail, recovery: RecoveryDetail, nutrition: Nutrition,
   food: FoodPhoto, water: WaterCaffeine, voice: VoiceLog, baseline: Baseline,
   memory: Memory, 'genie-voice': VoiceGenie, goals: Goals, review: WeeklyReview,
@@ -30,8 +31,15 @@ const ROUTES = {
   'pro-signin': ProSignIn, 'pro-coach': CoachDashboard, 'pro-athlete': CoachAthlete, 'pro-employer': EmployerDashboard, 'pro-provider': ProviderDashboard, 'pro-patient': ProviderPatient,
   'care-team': CareTeam, 'care-join': CareJoin,
 };
-const TAB_OF = { today: 'today', baseline: 'today', insights: 'insights', status: 'insights', energy: 'insights', sleep: 'insights', recovery: 'insights', nutrition: 'insights', deficit: 'insights', mealplan: 'insights', food: 'insights', water: 'insights', voice: 'insights', genie: 'genie', memory: 'genie', 'genie-voice': 'genie', progress: 'progress', goals: 'progress', review: 'progress', train: 'progress', logger: 'progress', live: 'progress', history: 'progress', 'workout-new': 'progress', fitness: 'progress', load: 'progress', 'train-setup': 'progress' };
-const TAB_ROOTS = new Set(['today', 'insights', 'genie', 'progress', 'profile']);
+// Five tabs (Ram, 5 Dec): Today | Progress | Health Genie | Care | Profile. Each area has one home tab.
+const TAB_GROUPS = {
+  today: ['today', 'baseline'],
+  progress: ['progress', 'insights', 'status', 'energy', 'sleep', 'recovery', 'activity', 'nutrition', 'mealplan', 'food', 'water', 'voice', 'momentum', 'review', 'train', 'logger', 'live', 'history', 'workout-new', 'fitness', 'load', 'train-setup', 'cycle', 'cycle-log'],
+  genie: ['genie', 'memory', 'genie-voice'],
+  care: ['care', 'labs', 'lab-upload', 'marker', 'deficit', 'my-dietitian'],
+};
+const TAB_OF = Object.fromEntries(Object.entries(TAB_GROUPS).flatMap(([tab, rs]) => rs.map((r) => [r, tab])));
+const TAB_ROOTS = new Set(['today', 'progress', 'genie', 'care', 'profile']);
 const NO_NAV = new Set(['logger', 'live', 'genie-voice', 'food', 'setup', ...Object.keys(PRO_ROUTE_ROLE)]);
 
 // Keeps one broken screen from blanking the whole app.
@@ -160,7 +168,7 @@ export default function App({ platform }) {
 
   const hold = useHold(() => setRadial(true), () => go('genie'));
   const Screen = ROUTES[route] || Today;
-  const tab = TAB_OF[route] || (['profile', 'setup', 'devices', 'privacy', 'delete-account', 'plans', 'cancel', 'labs', 'lab-upload', 'marker', 'cycle', 'cycle-log', 'about', 'my-dietitian', 'care-team', 'care-join'].includes(route) ? 'profile' : 'today');
+  const tab = TAB_OF[route] || 'profile';
 
   const isPro = phase === 'app' && route in PRO_ROUTE_ROLE;
   let body;
@@ -181,17 +189,18 @@ export default function App({ platform }) {
         {!NO_NAV.has(route) && (
           <nav className="nav" aria-label="Main">
             <button className={tab === 'today' ? 'on' : ''} onClick={() => go('today')}><Icon name="home" />Today</button>
-            <button className={tab === 'insights' ? 'on' : ''} onClick={() => go('insights')}><Icon name="insights" />Insights</button>
+            <button className={tab === 'progress' ? 'on' : ''} onClick={() => go('progress')}><Icon name="insights" />Progress</button>
             <button className={`genie-tab ${tab === 'genie' ? 'on' : ''}`} {...hold} aria-label="Health Genie. Press and hold for quick actions">
               <span className="genie-orb"><img src={asset('genie.png')} alt="" /></span>Health Genie
             </button>
-            <button className={tab === 'progress' ? 'on' : ''} onClick={() => go('progress')}><Icon name="progress" />Progress</button>
+            <button className={tab === 'care' ? 'on' : ''} onClick={() => go('care')}><Icon name="care" />Care</button>
             <button className={tab === 'profile' ? 'on' : ''} onClick={() => go('profile')}><Icon name="user" />Profile</button>
           </nav>
         )}
         {radial && <Radial onClose={() => setRadial(false)} />}
         {sheet?.name === 'log' && <LogSheet {...sheet.props} />}
         {sheet?.name === 'checkin' && <CheckinSheet {...sheet.props} />}
+        {sheet?.name === 'weight' && <WeightSheet {...sheet.props} />}
         {sheet?.name === 'custom' && <Sheet onClose={() => setSheet(null)} title={sheet.props.title}>{sheet.props.render()}</Sheet>}
       </>
     );

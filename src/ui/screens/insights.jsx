@@ -4,94 +4,22 @@ import { MealPlanCard } from './mealplan.jsx';
 import { ENERGY_COLOR, StressBars, WeightTrend, ProjectionChart } from './energy.jsx';
 import { Ring, CountUp, BandSpark, Spark, SleepWindows, ContributionStack, CutoffTimeline, CapsuleBars, SegRing } from '../viz.jsx';
 
-export function Insights() {
-  const { go } = useApp();
-  const { data: d, error } = useLoad('insights');
-  if (error) return <ErrorBox error={error} />;
-  if (!d) return <Loading />;
-  const route = { sleep: 'sleep', recovery: 'recovery', activity: 'load', nutrition: 'nutrition', hydration: 'water', fitness: 'fitness', biomarkers: 'labs' };
-  return (
-    <div className="stack">
-      <div className="rise"><div className="eyebrow">Insights</div><h1 className="page">How you are doing</h1></div>
-      <div className="rise" style={{ animationDelay: '.05s', borderRadius: 24, padding: 12, background: 'linear-gradient(140deg, var(--tint-violet), var(--tint-teal))', border: '1px solid var(--line)' }}>
-      <div className="row between" style={{ padding: '0 4px 10px' }}><b className="small">Today at a glance</b><span className="xs muted">Status and readiness</span></div>
-      <div className="grid2">
-        <button className="card tap" style={{ textAlign: 'left' }} onClick={() => go('status')}>
-          <div className="xs muted">Wellness Status</div>
-          <div className="num" style={{ fontSize: 34, fontWeight: 800 }}>{d.status ?? '--'}</div>
-          <Spark values={d.statusSeries.map((p) => p.v)} w={130} h={34} />
-          <div className="xs link" style={{ marginTop: 4 }}>How it is made</div>
-        </button>
-        <div className="card">
-          <div className="xs muted">Readiness to train</div>
-          <div className="num" style={{ fontSize: 34, fontWeight: 800 }}>{d.readiness ?? '--'}</div>
-          <div className="small">{d.readinessLine}</div>
-          <span className={`chip ${confColor(d.confidence)}`} style={{ marginTop: 6, fontSize: 11, padding: '2px 8px' }}>{d.confidence}</span>
-        </div>
-      </div>
-      </div>
-      <div className="row between" style={{ padding: '4px 4px 0' }}><b className="small">Your trackers</b></div>
-      <div className="grid2">
-        {d.tiles.map((tl, i) => {
-          const P = PILLAR[tl.key];
-          const locked = (tl.key === 'fitness' && !d.entitlements.train) || (tl.key === 'biomarkers' && !d.entitlements.labs);
-          return (
-            <button key={tl.key} className="tile rise" style={{ animationDelay: `${0.08 + i * 0.04}s` }} onClick={() => go(locked ? 'plans' : route[tl.key])}>
-              <div className="row between">
-                <span className="ico" style={{ background: P.tint, color: P.color, width: 34, height: 34 }}><Icon name={locked ? 'lock' : P.icon} size={18} /></span>
-                <span className="badge">{tl.source}</span>
-              </div>
-              <span className="small muted">{tl.name}</span>
-              <div className="row" style={{ alignItems: 'baseline', gap: 6 }}><b className="num" style={{ fontSize: 26 }}>{tl.score ?? '--'}</b></div>
-              <div className="progressbar"><i style={{ width: `${tl.score ?? 0}%`, background: P.color }} /></div>
-              <span className="xs muted">{tl.detail}</span>
-            </button>
-          );
-        })}
-      </div>
-      <EnergyStressCard />
-      <div className="card">
-        <h3>Last 14 days</h3>
-        <BandSpark points={d.statusSeries} band={[65, 79]} color="var(--violet)" />
-        <p className="xs muted">The shaded band is Steady (65 to 79).</p>
-      </div>
-    </div>
-  );
-}
-
-function EnergyStressCard() {
-  const { go } = useApp();
-  const { data: d } = useLoad('energyStress');
-  if (!d) return null;
-  const e = d.energy, s = d.stress;
-  return (
-    <button className="card tap rise" style={{ textAlign: 'left' }} onClick={() => go('energy')}>
-      <div className="row between"><span className="row" style={{ gap: 6 }}><Icon name="bolt" size={18} color="var(--amber)" /><b>Energy and stress</b></span><Icon name="chev" /></div>
-      <div className="row" style={{ gap: 16, marginTop: 6 }}>
-        {e && <div><div className="xs muted">Energy now</div><b className="num" style={{ fontSize: 26, color: ENERGY_COLOR[e.band.color] }}>{e.now}</b> <span className="xs" style={{ color: ENERGY_COLOR[e.band.color], fontWeight: 700 }}>{e.band.name}</span></div>}
-        <div><div className="xs muted">Stress today</div><b className="num" style={{ fontSize: 26 }}>{s.day ?? '--'}</b> {s.band && <span className="xs" style={{ color: ENERGY_COLOR[s.band.color], fontWeight: 700 }}>{s.band.name}</span>}</div>
-      </div>
-      <StressBars series={d.series} height={70} />
-      <div className="xs muted">Stress at 9 AM and 3 PM, last 14 days</div>
-    </button>
-  );
-}
-
 export function StatusExplained() {
   const { data: d } = useLoad('insights');
   if (!d) return <Loading />;
   const e = d.explained;
   return (
     <div className="stack">
-      <Back to="insights" />
+      <Back to="today" label="Today" />
       <h1 className="page">How your status is made</h1>
+      {d.alert?.at && <div className="notice info"><Icon name="bell" /><div>Your status was set at the <b>{d.alert.at}</b> update{d.alert.status != null ? ` at ${d.alert.status}` : ''}. {d.alert.moved} The numbers below are today so far{d.alert.next ? `; they become your status at ${d.alert.next}` : ''}.</div></div>}
       <div className="card center">
         <SegRing parts={e.rows.filter((r) => r.eff > 0).map((r, _, a) => ({ w: r.eff / a.reduce((x, y) => x + y.eff, 0), v: r.score ?? 0, color: PILLAR[r.key].color }))} size={190}>
           <div className="num" style={{ fontSize: 44, fontWeight: 800 }}><CountUp to={e.status ?? 0} /></div>
           <div className="xs muted">of 100</div>
         </SegRing>
         <p className="xs muted" style={{ marginTop: 6 }}>Each arc's length is the tracker's weight; how full it is shows its score.</p>
-        <p className="small" style={{ marginTop: 6 }}>Five trackers, each scored 0 to 100. Each one counts for a set share of your status (the % next to it), and the shares add up to 100%. When a tracker has partial data, its share shrinks instead of us guessing.</p>
+        <p className="small" style={{ marginTop: 6 }}>Four pillars, each scored 0 to 100: Sleep 30%, Recovery 25%, Activity 20% and Nutrition up to 25% (food up to 15%, scaled by how much you log, plus water 10%). When a pillar has partial data, its share shrinks instead of us guessing. Coffee, tea and alcohol are logged as context and never scored.</p>
         <ContributionStack rows={e.rows} />
       </div>
       <div className="card">
@@ -113,11 +41,10 @@ export function StatusExplained() {
         <div className="kv"><span>Total weight with data</span><b className="num">{Math.round(e.TW * 100)}%</b></div>
         {e.cap && <div className="kv"><span>Safety cap</span><b>{e.cap}</b></div>}
         <div className="kv"><span>Biggest lever today</span><b>{e.lever?.pillar}</b></div>
-        <div className="kv"><span>Training load balance (ACWR)</span><b className="num">{e.lb?.acwr ?? '--'}</b></div>
         <div className="kv"><span>Data from</span><b>{e.sources.join(', ') || 'Check-ins'}</b></div>
         <div className="kv"><span>Engine</span><b>{e.engineVersion}</b></div>
       </div>
-      <p className="xs muted">Bands: Thrive 80+, Steady 65 to 79, Ease up 50 to 64, Recover under 50. Feeling unwell caps the status at 49.</p>
+      <p className="xs muted">Bands: Thrive 80+, Steady 65 to 79, Ease up 50 to 64, Recover under 50. Feeling unwell caps the status at 49. Your status updates four times a day, at 6 AM, 12 PM, 5 PM and 9 PM (earlier if you go to bed early).</p>
     </div>
   );
 }
@@ -130,8 +57,8 @@ export function SleepDetail() {
   const last = d.nights[d.nights.length - 1];
   return (
     <div className="stack">
-      <Back to="insights" />
-      <div className="row between"><h1 className="page">Sleep</h1><SimBadge show={t?.devices?.some((x) => x.provider === 'simulated')} /></div>
+      <Back to="progress" label="Progress" />
+      <div className="row between"><h1 className="page">Sleep &amp; Rest</h1><SimBadge show={t?.devices?.some((x) => x.provider === 'simulated')} /></div>
       <div className="card row" style={{ gap: 18 }}>
         <Ring value={s?.score} size={120} stroke={12} color="var(--sleep)"><div className="num" style={{ fontSize: 34, fontWeight: 800 }}>{s ? Math.round(s.score) : '--'}</div></Ring>
         <div style={{ flex: 1 }}>
@@ -176,8 +103,8 @@ export function RecoveryDetail() {
   const s = d.score;
   return (
     <div className="stack">
-      <Back to="insights" />
-      <h1 className="page">Recovery</h1>
+      <Back to="progress" label="Progress" />
+      <h1 className="page">Recovery &amp; Restoration</h1>
       <div className="card row" style={{ gap: 18 }}>
         <Ring value={s?.score} size={120} stroke={12} color="var(--coral)"><div className="num" style={{ fontSize: 34, fontWeight: 800 }}>{s ? Math.round(s.score) : '--'}</div></Ring>
         <div style={{ flex: 1 }} className="small">
@@ -226,23 +153,33 @@ export function Nutrition() {
   );
   return (
     <div className="stack">
-      <Back to="insights" />
-      <h1 className="page">Food and water</h1>
+      <Back to="progress" label="Progress" />
+      <h1 className="page">Nutrition &amp; Hydration</h1>
+      {d.targetsNote && <div className="notice info"><Icon name="scale" /><div><b>Targets updated for your new weight.</b> Protein {d.targetsNote.from.protein} → {d.targetsNote.to.protein} g, water {(d.targetsNote.from.water / 1000).toFixed(1)} → {(d.targetsNote.to.water / 1000).toFixed(1)} L.</div></div>}
+      <div className="card row" style={{ gap: 16 }}>
+        <Ring value={d.pillar?.score ?? 0} size={92} stroke={10} color="var(--amber)"><b className="num" style={{ fontSize: 24 }}>{d.pillar ? Math.round(d.pillar.score) : '--'}</b></Ring>
+        <div style={{ flex: 1 }}>
+          <div className="xs muted">Nutrition today so far</div>
+          <div className="kv small"><span><Icon name="leaf" size={14} color="var(--amber)" /> Fuel (food)</span><b className="num">{d.score ? Math.round(d.score.score) : '--'}</b></div>
+          <div className="kv small"><span><Icon name="drop" size={14} color="var(--blue)" /> Hydration (water)</span><b className="num">{d.hydration ? Math.round(d.hydration.score) : '--'}</b></div>
+          <div className="xs muted">Food counts up to 15% of your status, water 10%.</div>
+        </div>
+      </div>
       <div className="card">
+        <div className="row" style={{ gap: 6, marginBottom: 6 }}><Icon name="leaf" size={18} color="var(--amber)" /><b>Fuel</b></div>
         <div className="row between">
           <div>
             <div className="xs muted">Consumed so far</div>
             <div className="num" style={{ fontSize: 30, fontWeight: 800 }}>{!d.kcalRange ? 0 : d.kcalRange[0] === d.kcalRange[1] ? Math.round(d.totals.kcal) : `${d.kcalRange[0]}–${d.kcalRange[1]}`}<span className="small muted"> kcal</span></div>
             {d.showCalories && <div className="xs muted">of about {tg.kcal} for your day</div>}
           </div>
-          <Ring value={d.score?.score ?? 0} size={80} stroke={8} color="var(--amber)"><b className="num">{d.score ? Math.round(d.score.score) : '--'}</b></Ring>
         </div>
         <div className="row" style={{ gap: 12, marginTop: 14 }}>
           {macro('Protein', d.totals.protein, tg.protein, 'var(--violet)')}
           {macro('Carbs', d.totals.carbs, tg.carbsRange, 'var(--amber)')}
           {macro('Fiber', d.totals.fiber, tg.fiber, 'var(--green)')}
         </div>
-        <p className="xs muted" style={{ marginBottom: 0 }}>{d.score ? `${d.score.confirmed} of ${d.score.usual} usual meals logged, so Fuel counts ${Math.round(d.score.cov * 100)}% of its share today.` : 'No meals logged yet today. Snap your first meal and your Fuel score appears here.'}</p>
+        <p className="xs muted" style={{ marginBottom: 0 }}>{d.score ? `${d.score.confirmed} of ${d.score.usual} usual meals logged, so food counts ${Math.round(d.score.cov * 100)}% of its share today. Fuel scores energy range, protein and fibre; meal timing is tracked, not scored.` : 'No meals logged yet today. Snap your first meal and your Fuel score appears here.'}</p>
       </div>
       {d.showCalories && d.burn && <EnergyInOut b={d.burn} />}
       <MealPlanCard />
@@ -277,10 +214,16 @@ export function Nutrition() {
           <Btn sm kind="secondary" style={{ marginTop: 10 }} onClick={() => act('logMeal', { items: d.idea.items, confirmed: true, source: 'idea' }, 'Logged')}>I ate this</Btn>
         </div>
       )}
+      <button className="card tap" style={{ textAlign: 'left' }} onClick={() => go('water')}>
+        <div className="row between"><span className="row" style={{ gap: 6 }}><Icon name="drop" size={18} color="var(--blue)" /><b>Hydration</b></span><Icon name="chev" size={16} /></div>
+        <div className="num" style={{ fontSize: 24, fontWeight: 800, marginTop: 6 }}>{(d.water.fluid / 1000).toFixed(1)}<span className="small muted"> of {(d.water.target / 1000).toFixed(1)} L of water</span></div>
+        <div className="progressbar" style={{ marginTop: 6, height: 10 }}><i style={{ width: `${Math.min(100, (d.water.fluid / d.water.target) * 100)}%`, background: 'var(--blue)' }} /></div>
+        <p className="xs muted" style={{ marginBottom: 0 }}>Only plain water, sparkling water and unsweetened herbal tea count. Your target comes from your weight trend and today's workouts.</p>
+      </button>
       <div className="card">
-        <div className="row between"><h3>Caffeine</h3><span className="xs muted">cut-off {clock(d.caffeine.cutoffMin)}</span></div>
+        <div className="row between"><h3>Coffee, tea and alcohol</h3><span className="chip" style={{ fontSize: 11, padding: '2px 8px' }}>Context, not scored</span></div>
         <CutoffTimeline logs={d.caffeine.logs} cutoffMin={d.caffeine.cutoffMin} bed={d.caffeine.bed} />
-        <p className="xs muted">Caffeine has a half-life of about 5 hours. Stopping 8 hours before bed protects deep sleep.</p>
+        <p className="xs muted" style={{ marginBottom: 0 }}>Caffeine cut-off {clock(d.caffeine.cutoffMin)}{d.alcohol ? ` · ${d.alcohol} drink${d.alcohol > 1 ? 's' : ''} of alcohol today` : ''}. These never lower your Nutrition score; they explain your Sleep and Recovery instead{d.lateCaffeine ? ', and today\'s late coffee may shorten tonight\'s deep sleep' : ''}.</p>
       </div>
       <div className="card">
         <h3>Protein, last 7 days</h3>
@@ -344,7 +287,7 @@ function DeficitCard() {
     <button className="card tap row" style={{ textAlign: 'left', gap: 12 }} onClick={() => go('deficit')}>
       <span className="ico" style={{ background: 'var(--tint-coral)', color: 'var(--coral)' }}><Icon name="target" /></span>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <b>Calorie deficit</b>
+        <b>Weight management</b>
         <div className="xs muted">{d.paused ? 'Paused for now. Tap to see why.' : d.enabled
           ? `Target ${d.plan.target.toLocaleString()} kcal today · ${d.today.left >= 0 ? `${d.today.left.toLocaleString()} left` : `${Math.abs(d.today.left).toLocaleString()} over`}`
           : 'See your maintenance calories and set a safe weight-loss pace'}</div>
@@ -355,7 +298,7 @@ function DeficitCard() {
 }
 
 export function Deficit() {
-  const { act, toast, bump } = useApp();
+  const { act, toast, bump, go } = useApp();
   const { data: d, error } = useLoad('deficit');
   const [pace, setPace] = useState(null);
   const [w, setW] = useState('');
@@ -368,7 +311,7 @@ export function Deficit() {
   const u = d.units;
   const unit = u === 'imperial' ? 'lb' : 'kg';
   const show = (kg) => (kg == null ? '' : u === 'imperial' ? toLb(kg) : kg);
-  if (d.hidden) return <div className="stack"><Back to="nutrition" label="Food" /><h1 className="page">Calorie deficit</h1><div className="card"><p className="small">{d.reason}</p></div></div>;
+  if (d.hidden) return <div className="stack"><Back to="care" label="Care" /><h1 className="page">Weight management</h1><div className="card"><p className="small">{d.reason}</p></div></div>;
   const sel = pace || d.pace;
   const opt = d.paces.find((x) => x.id === sel) || d.paces[0];
   const tgt = target ?? (d.targetKg != null ? show(d.targetKg) : '');
@@ -391,8 +334,9 @@ export function Deficit() {
   const eatenPct = Math.min(100, (d.today.kcal / Math.max(1, ef.target)) * 100);
   return (
     <div className="stack">
-      <Back to="nutrition" label="Food" />
-      <div className="rise"><div className="eyebrow">Nutrition</div><h1 className="page">Calorie deficit</h1></div>
+      <Back to="care" label="Care" />
+      <div className="rise"><div className="eyebrow">Care · Longevity</div><h1 className="page">Weight management</h1></div>
+      <p className="small muted" style={{ marginTop: -6 }}>Your weight goal is set in <button className="link small" onClick={() => go('goals')}>Profile, Goals</button>. Weigh-ins from + Log update this page, the weight insight in Activity and your Nutrition targets together.</p>
 
       {d.paused && <div className="notice info"><Icon name="info" /><div>{d.pausedReason}</div></div>}
 
@@ -518,6 +462,63 @@ export function Deficit() {
         <p className="xs muted" style={{ marginBottom: 0 }}>Weigh in the morning, after the bathroom, a few times a week. Look at the trend, not single days.</p>
       </div>
       <p className="xs muted">Health Track is a wellness app, not medical advice. If you have a health condition or take medication, check with your doctor before cutting calories.</p>
+    </div>
+  );
+}
+
+// ---------------- Activity & Fitness ----------------
+// Steps, active minutes and strength score the pillar. Weight is an insight here (Ram, 6 Dec): one weigh-in
+// updates this card, weight management in Care and the Nutrition targets together.
+export function ActivityDetail() {
+  const { go, openSheet } = useApp();
+  const { data: d, error } = useLoad('activityDetail');
+  if (error) return <ErrorBox error={error} />;
+  if (!d) return <Loading />;
+  const w = d.weight;
+  const imperial = w.units === 'imperial';
+  const kgFmt = (kg) => (kg == null ? '--' : imperial ? `${Math.round(kg * 2.2046)} lb` : `${Math.round(kg * 10) / 10} kg`);
+  const chg = (kg) => (kg == null ? null : `${kg <= 0 ? '−' : '+'}${imperial ? Math.round(Math.abs(kg) * 2.2046 * 10) / 10 + ' lb' : Math.abs(kg) + ' kg'}`);
+  return (
+    <div className="stack">
+      <Back to="progress" label="Progress" />
+      <h1 className="page">Activity &amp; Fitness</h1>
+      <div className="card row" style={{ gap: 18 }}>
+        <Ring value={d.score} size={120} stroke={12} color="var(--green)"><div className="num" style={{ fontSize: 34, fontWeight: 800 }}>{d.score ?? '--'}</div><div className="xs" style={{ fontWeight: 700, color: bandColor(d.band) }}>{d.band || 'Building'}</div></Ring>
+        <div style={{ flex: 1 }}>
+          <div className="kv small"><span>Steps yesterday</span><b className="num">{d.steps != null ? d.steps.toLocaleString() : '--'}</b></div>
+          <div className="kv small"><span>Active minutes, 7 days</span><b className="num">{d.mvpa7} of 150</b></div>
+          <div className="kv small"><span>Strength sessions</span><b className="num">{d.strength}</b></div>
+        </div>
+      </div>
+      <div className="card">
+        <div className="row between"><h3>Steps, last 14 days</h3><span className="xs muted">Target {d.stepTarget.toLocaleString()}</span></div>
+        <CapsuleBars items={d.steps14.map((s) => ({ label: dayName(s.date).slice(0, 1), v: s.steps }))} target={d.stepTarget} fmt={(v) => (v == null ? '--' : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v)} />
+      </div>
+      <div className="card">
+        <div className="row between"><span className="row" style={{ gap: 6 }}><Icon name="scale" size={18} color="var(--green)" /><h3 style={{ margin: 0 }}>Weight</h3></span><span className="chip" style={{ fontSize: 11, padding: '2px 8px' }}>Insight, not scored</span></div>
+        {w.logged ? (
+          <>
+            <div className="row between small" style={{ marginTop: 8 }}><span>Trend <b className="num">{kgFmt(w.trendKg)}</b></span>{w.change28 != null && <span className="muted">{chg(w.change28)} in 4 weeks</span>}</div>
+            <WeightTrend points={w.log} units={w.units} />
+            <div className="xs muted">Dots are weigh-ins; the line is your trend. Your protein, water and calorie targets follow the trend.</div>
+          </>
+        ) : <p className="small muted">Log your weight to see your trend here. It also keeps your Nutrition targets right for you.</p>}
+        {d.targetsNote && <div className="xs" style={{ marginTop: 8, color: 'var(--green)' }}>Targets updated for your new weight: protein {d.targetsNote.to.protein} g, water {(d.targetsNote.to.water / 1000).toFixed(1)} L.</div>}
+        <div className="row" style={{ gap: 8, marginTop: 10 }}>
+          <Btn sm kind="secondary" onClick={() => openSheet('weight')}><Icon name="plus" size={16} />Log weight</Btn>
+          <Btn sm kind="plain" onClick={() => go('deficit')}>{w.goal === 'lose' ? 'Weight management in Care' : 'Set a weight goal'}</Btn>
+        </div>
+      </div>
+      <button className="card tap row" style={{ textAlign: 'left', gap: 12 }} onClick={() => go(d.entitlements?.train === false ? 'plans' : 'train')}>
+        <span className="ico" style={{ background: 'var(--tint-green)', color: 'var(--green)' }}><Icon name={d.entitlements?.train === false ? 'lock' : 'dumbbell'} /></span>
+        <span style={{ flex: 1 }}><b>Train</b><div className="xs muted">{d.fitness ? `Fitness Score ${d.fitness.FS} this week · workouts, training load and today's readiness` : 'Workouts, Fitness Score and training load'}</div></span>
+        <Icon name="chev" />
+      </button>
+      <button className="card flat row" style={{ textAlign: 'left' }} onClick={() => go('genie')}>
+        <span className="ico" style={{ background: 'var(--tint-violet)', color: 'var(--violet)' }}><Icon name="sparkle" /></span>
+        <span style={{ flex: 1 }}><b className="small">Ask Health Genie</b><div className="xs muted">"How do I get to 150 active minutes?"</div></span>
+        <Icon name="chev" />
+      </button>
     </div>
   );
 }

@@ -30,7 +30,7 @@ export function MealPlan() {
   if (!d) return <Loading label="Planning your meals" />;
   return (
     <div className="stack">
-      <Back to={params?.back || 'nutrition'} label={params?.back === 'today' ? 'Today' : 'Food'} />
+      <Back to={params?.back || 'nutrition'} label={params?.back === 'today' ? 'Today' : 'Nutrition'} />
       <div className="rise"><div className="eyebrow">Nutrition</div><h1 className="page">Meal plan</h1></div>
       <Seg value={tab} onChange={setTab} options={[['day', 'Day'], ['week', 'Week'], ['grocery', 'Groceries']]} />
       {d.needsSetup && <PlanSetup />}

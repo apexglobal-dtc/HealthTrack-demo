@@ -1,8 +1,91 @@
 import React, { useEffect, useState } from 'react';
-import { useApp, useLoad, Icon, Btn, Back, Loading, ErrorBox, PILLAR } from '../kit.jsx';
+import { useApp, useLoad, Icon, Btn, Back, Loading, ErrorBox, PILLAR, bandColor } from '../kit.jsx';
 import { Ring, CountUp, Spark } from '../viz.jsx';
 
+// ---------------- Progress tab: the Trackers board ----------------
+// Six area cards in two groups: "Scores your day" (the four pillars) and "Context" (Mind, Cycle).
+// Every card: icon, short name and source; one number with its band word (or one word); one sentence
+// against your own normal; one visual; at most one action.
 export function Progress() {
+  const { go, ent, openSheet } = useApp();
+  const { data: d, error } = useLoad('trackers');
+  const { data: p } = useLoad('progress');
+  if (error) return <ErrorBox error={error} />;
+  if (!d) return <Loading />;
+  const run = (a) => (a.sheet ? openSheet(a.sheet) : go(a.to));
+  return (
+    <div className="stack">
+      <div className="rise"><div className="eyebrow">Progress</div><h1 className="page">What changed</h1></div>
+      <div className="xs muted" style={{ fontWeight: 700, padding: '0 4px' }}>Scores your day</div>
+      <div className="col" style={{ gap: 10 }}>
+        {d.scored.map((c, i) => <AreaCard key={c.key} c={c} i={i} onOpen={() => go(c.to)} onAction={c.action ? () => run(c.action) : null} />)}
+      </div>
+      <div className="xs muted" style={{ fontWeight: 700, padding: '6px 4px 0' }}>Context</div>
+      <div className="col" style={{ gap: 10 }}>
+        {d.context.map((c, i) => <AreaCard key={c.key} c={c} i={i + 4} onOpen={() => go(c.to)} />)}
+        {d.add.map((a) => (
+          <button key={a.key} className="card flat row" style={{ textAlign: 'left' }} onClick={() => go(a.to)}>
+            <span className="ico" style={{ background: PILLAR[a.key].tint, color: PILLAR[a.key].color }}><Icon name="plus" /></span>
+            <b className="small" style={{ flex: 1 }}>{a.label}</b><Icon name="chev" />
+          </button>
+        ))}
+      </div>
+      {p && (
+        <button className="card tap row rise" style={{ textAlign: 'left', gap: 16 }} onClick={() => go('momentum')}>
+          <Ring value={p.momentum} size={72} stroke={8}><b className="num" style={{ fontSize: 20 }}>{p.momentum}</b></Ring>
+          <div style={{ flex: 1 }}>
+            <div className="xs muted">Momentum and habits</div>
+            <b>{p.momentum >= 80 ? 'Strong and steady' : p.momentum >= 60 ? 'Building' : 'Getting going'}</b>
+            <div className="xs muted" style={{ marginTop: 4 }}>{p.rate7}% of One Things done this week{p.focus ? ` · focus: ${p.focus.title}` : ''}</div>
+          </div>
+          <Icon name="chev" />
+        </button>
+      )}
+      <button className="card tap row" style={{ textAlign: 'left', gap: 12 }} onClick={() => go(ent?.train === false ? 'plans' : 'train')}>
+        <span className="ico" style={{ background: 'var(--tint-green)', color: 'var(--green)' }}><Icon name={ent?.train === false ? 'lock' : 'dumbbell'} /></span>
+        <span style={{ flex: 1 }}><b>Train</b><div className="xs muted">Workouts, Fitness Score and training load</div></span>
+        <Icon name="chev" />
+      </button>
+    </div>
+  );
+}
+
+function AreaCard({ c, i, onOpen, onAction }) {
+  const A = PILLAR[c.key];
+  const vals = (c.series || []).filter((v) => v != null);
+  const imperial = c.weight?.units === 'imperial';
+  const kg = (v) => (imperial ? `${Math.round(v * 2.2046)} lb` : `${Math.round(v * 10) / 10} kg`);
+  return (
+    <div className="card rise" style={{ animationDelay: `${0.04 * i}s`, padding: 14 }}>
+      <button className="row" style={{ width: '100%', textAlign: 'left', gap: 12, alignItems: 'flex-start' }} onClick={onOpen} aria-label={`Open ${A.full}`}>
+        <span className="ico" style={{ background: A.tint, color: A.color, width: 36, height: 36, flex: 'none' }}><Icon name={A.icon} size={19} /></span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="row between"><b className="small">{A.name}</b><span className="badge">{c.source}</span></div>
+          <div className="row" style={{ alignItems: 'baseline', gap: 8, marginTop: 2 }}>
+            {c.word != null ? <b style={{ fontSize: 22, color: A.color }}>{c.word}</b> : <>
+              <b className="num" style={{ fontSize: 26 }}>{c.score ?? '--'}</b>
+              <span className="small" style={{ fontWeight: 700, color: bandColor(c.band) }}>{c.band || 'Building'}</span>
+              {c.trend && <span className="xs muted">· {c.trend}</span>}
+            </>}
+          </div>
+          <div className="xs muted">{c.sentence}</div>
+          {c.weight && <div className="xs" style={{ marginTop: 4 }}><Icon name="scale" size={12} /> Weight trend {kg(c.weight.trendKg)}{c.weight.change28 != null ? `, ${c.weight.change28 <= 0 ? '−' : '+'}${imperial ? Math.round(Math.abs(c.weight.change28) * 2.2046 * 10) / 10 + ' lb' : Math.abs(c.weight.change28) + ' kg'} in 4 weeks` : ''}</div>}
+        </div>
+        <div style={{ flex: 'none', alignSelf: 'center' }}>
+          {c.key === 'nutrition' && c.water ? (
+            <div className="vessel" title="Water today" style={{ width: 26, height: 40, borderRadius: 8, border: '2px solid var(--blue)', position: 'relative', overflow: 'hidden' }}>
+              <i style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${Math.min(100, (c.water.ml / c.water.target) * 100)}%`, background: 'var(--blue)', opacity: 0.7 }} />
+            </div>
+          ) : vals.length > 1 ? <Spark values={c.series} color={A.color} w={70} h={30} /> : null}
+        </div>
+      </button>
+      {onAction && <button className="link xs" style={{ marginTop: 8, marginLeft: 48 }} onClick={onAction}>{c.action.label}</button>}
+    </div>
+  );
+}
+
+// ---------------- Momentum and habits (inside Progress) ----------------
+export function Momentum() {
   const { go, ent } = useApp();
   const { data: p, error } = useLoad('progress');
   if (error) return <ErrorBox error={error} />;
@@ -10,7 +93,8 @@ export function Progress() {
   const cells = p.cells.slice(-84);
   return (
     <div className="stack">
-      <div className="rise"><div className="eyebrow">Progress</div><h1 className="page">Small steps, adding up</h1></div>
+      <Back to="progress" label="Progress" />
+      <div className="rise"><div className="eyebrow">Momentum and habits</div><h1 className="page">Small steps, adding up</h1></div>
 
       <button className="card tap row rise" style={{ textAlign: 'left', gap: 16 }} onClick={() => go('review')}>
         <Ring value={p.momentum} size={96} stroke={10}><b className="num" style={{ fontSize: 26 }}><CountUp to={p.momentum} /></b></Ring>
@@ -50,15 +134,15 @@ export function Progress() {
         </div>
       )}
 
-      <button className="card tap" style={{ textAlign: 'left' }} onClick={() => go('goals')}>
-        <div className="row between"><h3>Your goals</h3><Icon name="chev" /></div>
+      <div className="card">
+        <div className="row between"><h3>Habits toward your goals</h3><button className="link xs" onClick={() => go('goals')}>Edit goal</button></div>
         {p.goalsRows.map((g) => (
           <div key={g.goal} style={{ marginTop: 10 }}>
             <div className="row between small"><span>{g.goal}</span><span className="xs muted">{g.done} of {g.of} days on track</span></div>
             <div className="progressbar" style={{ marginTop: 4 }}><i style={{ width: `${(g.done / g.of) * 100}%`, background: PILLAR[g.pillar]?.color }} /></div>
           </div>
         ))}
-      </button>
+      </div>
 
       <div className="grid2">
         <button className="tile" onClick={() => go(ent?.train === false ? 'plans' : 'train')}>
@@ -92,22 +176,28 @@ const ALL_GOALS = ['Sleep better', 'More energy', 'Lose weight', 'Build strength
 const ALL_STRUGGLES = ['I drink coffee late in the day', 'I sleep at odd times after shifts', 'I skip meals', 'I forget to drink water', 'I sit most of the day', 'I train hard without rest', 'I snack late at night'];
 
 export function Goals() {
-  const { act, go } = useApp();
+  const { act, go, boot, call, refreshBoot } = useApp();
   const { data: p } = useLoad('progress');
   const [g, setG] = useState(null);
   const [s, setS] = useState(null);
+  const [wg, setWg] = useState(boot?.profile?.weightGoal || 'maintain');
   useEffect(() => { if (p && !g) { setG(p.goals); setS(p.struggles); } }, [p]);
   if (!g) return <Loading />;
   const tog = (arr, set, v, max = 99) => set(arr.includes(v) ? arr.filter((x) => x !== v) : arr.length >= max ? arr : [...arr, v]);
   return (
     <div className="stack">
-      <Back to="progress" label="Progress" />
+      <Back to="profile" label="Profile" />
       <h1 className="page">Your goals</h1>
-      <p className="muted" style={{ marginTop: -6 }}>Up to 3. Changing them changes what your One Thing focuses on.</p>
+      <p className="muted" style={{ marginTop: -6 }}>Goals are set here, in one place. Up to 3. Each shows its progress where it is used: habits in Progress, training in Train, weight in Care.</p>
       <div className="row wrap">{ALL_GOALS.map((x) => <button key={x} className={`chip select ${g.includes(x) ? 'on' : ''}`} aria-pressed={g.includes(x)} onClick={() => tog(g, setG, x, 3)}>{x}</button>)}</div>
       <h3 style={{ margin: '10px 0 0' }}>What gets in the way</h3>
       <div className="row wrap">{ALL_STRUGGLES.map((x) => <button key={x} className={`chip select ${s.includes(x) ? 'on' : ''}`} aria-pressed={s.includes(x)} onClick={() => tog(s, setS, x)}>{x}</button>)}</div>
-      <Btn block disabled={!g.length} onClick={async () => { await act('updateGoals', { goals: g, struggles: s }, 'Goals updated'); go('progress'); }}>Save goals</Btn>
+      <h3 style={{ margin: '10px 0 0' }}>Weight goal</h3>
+      <div className="row wrap">{[['lose', 'Lose weight'], ['maintain', 'Stay where I am'], ['gain', 'Gain weight']].map(([v, l]) => <button key={v} className={`chip select ${wg === v ? 'on' : ''}`} aria-pressed={wg === v} onClick={() => setWg(v)}>{l}</button>)}</div>
+      <p className="xs muted" style={{ margin: 0 }}>Progress shows in Care, under Longevity. Your calorie and protein targets follow it.</p>
+      <h3 style={{ margin: '10px 0 0' }}>Training goal</h3>
+      <button className="card flat row" style={{ textAlign: 'left' }} onClick={() => go('train-setup')}><Icon name="dumbbell" color="var(--green)" /><span className="small" style={{ flex: 1 }}>Set your training goal, days and time</span><Icon name="chev" /></button>
+      <Btn block disabled={!g.length} onClick={async () => { await call('saveProfile', { weightGoal: wg }); await refreshBoot(); await act('updateGoals', { goals: g, struggles: s }, 'Goals updated'); go(wg === 'lose' && boot?.profile?.weightGoal !== 'lose' ? 'deficit' : 'profile'); }}>Save goals</Btn>
     </div>
   );
 }

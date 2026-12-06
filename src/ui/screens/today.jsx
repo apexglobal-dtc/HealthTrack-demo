@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useApp, useLoad, Icon, Btn, Sheet, Back, Loading, ErrorBox, SimBadge, PILLAR, bandColor, confColor, dayName } from '../kit.jsx';
+import { useApp, useLoad, Icon, Btn, Sheet, Back, Loading, ErrorBox, SimBadge, PILLAR, PILLARS, bandColor, confColor, dayName } from '../kit.jsx';
 import { Ring, CountUp, MiniRing, CapsuleBars } from '../viz.jsx';
 import { CheckinFields } from './onboarding.jsx';
 import { ENERGY_COLOR } from './energy.jsx';
@@ -10,7 +10,8 @@ export function Today() {
   const [why, setWhy] = useState(false);
   if (error) return <ErrorBox error={error} />;
   if (!t) return <Loading label="Building today" />;
-  const pillars = ['sleep', 'recovery', 'activity', 'nutrition', 'hydration'];
+  const pillars = PILLARS;
+  const su = t.statusUpdate || {};
   const rec = t.oneThingRecord;
   const ot = t.oneThing;
   const sim = t.devices?.some((d) => d.provider === 'simulated');
@@ -23,8 +24,7 @@ export function Today() {
       {/* Wellness Status */}
       <div className="card rise" style={{ animationDelay: '.05s' }}>
         <h2 style={{ margin: 0, fontSize: 19, letterSpacing: '-.01em' }}>Your Wellness Status for {longDate(t.date)}</h2>
-        <span className="row wrap" style={{ gap: 6, marginTop: 8 }}><SimBadge show={sim} /><span className={`chip ${confColor(t.confidence)}`} style={{ padding: '3px 10px', fontSize: 12 }}>{t.confidence} confidence</span>
-          {t.energy && <button className={`chip ${t.energy.band.color}`} style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => go('energy')} aria-label={`Energy ${t.energy.now}, ${t.energy.band.name}. See energy and stress`}><Icon name="bolt" size={13} />Energy {t.energy.now} · {t.energy.band.name}</button>}</span>
+        <span className="row wrap" style={{ gap: 6, marginTop: 8 }}><SimBadge show={sim} /><span className={`chip ${confColor(t.confidence)}`} style={{ padding: '3px 10px', fontSize: 12 }}>{t.confidence} confidence</span></span>
         <div className="row" style={{ gap: 18, marginTop: 10 }}>
           <button onClick={() => go('status')} aria-label="How your status is made">
             <Ring value={t.status} size={150} stroke={15} dashed={!t.eligible}>
@@ -39,16 +39,30 @@ export function Today() {
             {t.capped && <div className="xs" style={{ color: 'var(--coral)', marginTop: 4 }}>Capped at {t.cap}: {t.capReason}</div>}
           </div>
         </div>
+        {su.at && (
+          <div className="row" style={{ gap: 8, marginTop: 12, background: 'var(--surface2)', borderRadius: 14, padding: '8px 12px', alignItems: 'flex-start' }}>
+            <Icon name="bell" size={16} color="var(--violet)" />
+            <div className="xs" style={{ flex: 1 }}>
+              <b>{su.at} update.</b> {su.moved}
+              <div className="muted">{su.next ? `Next update at ${su.next}.` : 'That was today\'s last update.'}{su.live != null && t.status != null && su.live !== t.status ? ` Today so far: ${su.live}.` : ''}</div>
+            </div>
+          </div>
+        )}
         <div style={{ marginTop: 16, background: 'var(--surface2)', border: '1px solid var(--line)', borderRadius: 18, padding: '12px 10px 10px' }}>
           <div style={{ padding: '0 4px 10px' }}>
-            <b className="small">Your trackers</b>
-            <div className="xs muted">Based on yesterday, {new Date(t.basedOn + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</div>
+            <b className="small">Your pillars</b>
+            <div className="xs muted">Today so far. Your status catches up at the next update.</div>
           </div>
           <div className="row between">
-          {pillars.map((k, i) => <MiniRing key={k} value={t.pillars[k] != null ? Math.round(t.pillars[k]) : null} color={PILLAR[k].color} icon={PILLAR[k].icon} label={PILLAR[k].name} delay={0.1 + i * 0.05} onClick={() => go(k === 'sleep' ? 'sleep' : k === 'recovery' ? 'recovery' : k === 'nutrition' || k === 'hydration' ? 'nutrition' : 'insights')} />)}
+          {pillars.map((k, i) => <MiniRing key={k} value={t.pillars[k] != null ? Math.round(t.pillars[k]) : null} color={PILLAR[k].color} icon={PILLAR[k].icon} label={PILLAR[k].name} delay={0.1 + i * 0.05} onClick={() => go(PILLAR[k].to)} />)}
           </div>
-          <div className="xs faint" style={{ padding: '8px 4px 0' }}>Sleep and recovery come from last night, activity from yesterday and this week. Nutrition and hydration add up what you log today.</div>
+          <div className="xs faint" style={{ padding: '8px 4px 0' }}>Sleep and Recovery come from last night, Activity from yesterday and this week. Nutrition adds up the food and water you log today.</div>
         </div>
+        {t.context?.length > 0 && (
+          <div className="row wrap" style={{ gap: 6, marginTop: 12 }} aria-label="Context">
+            {t.context.map((x) => <button key={x.key} className="chip" style={{ fontSize: 12, padding: '4px 10px', background: PILLAR[x.key === 'labs' ? 'metabolism' : x.key]?.tint, color: PILLAR[x.key === 'labs' ? 'metabolism' : x.key]?.color }} onClick={() => go(x.to)}><Icon name={PILLAR[x.key === 'labs' ? 'metabolism' : x.key]?.icon} size={13} />{x.text}</button>)}
+          </div>
+        )}
         {!t.baselineActive && t.hasWearable && (
           <button className="notice info" style={{ marginTop: 14, width: '100%', textAlign: 'left' }} onClick={() => go('baseline')}>
             <Icon name="info" /><div>Learning your normal: {Math.min(14, t.baselineNights)} of 14 nights. Recovery uses your check-in until then.</div>
@@ -114,6 +128,12 @@ export function Today() {
         <h1 className="page" style={{ fontSize: 24 }}>Your plan and progress</h1>
       </div>
 
+      {t.targetsNote && (
+        <button className="notice info" style={{ width: '100%', textAlign: 'left' }} onClick={() => go('nutrition')}>
+          <Icon name="scale" /><div><b>Targets updated for your new weight.</b> Protein {t.targetsNote.from.protein} → {t.targetsNote.to.protein} g, water {(t.targetsNote.from.water / 1000).toFixed(1)} → {(t.targetsNote.to.water / 1000).toFixed(1)} L. They follow your weight trend, not a single weigh-in.</div>
+        </button>
+      )}
+
       {t.keepDoing && (
         <div className="card flat row rise" style={{ animationDelay: '.15s' }}>
           <span className="ico" style={{ background: 'var(--tint-green)', color: 'var(--green)' }}><Icon name="check" /></span>
@@ -126,14 +146,15 @@ export function Today() {
       {t.energy && (
         <button className="card tap rise" style={{ textAlign: 'left', animationDelay: '.2s' }} onClick={() => go('energy')}>
           <div className="row between">
-            <span className="row" style={{ gap: 6 }}><Icon name="bolt" size={18} color="var(--amber)" /><b>Energy and stress</b></span>
+            <span className="row" style={{ gap: 6 }}><Icon name="cloud" size={18} color="var(--mind)" /><b>Mind &amp; Stress</b></span>
             <span className="xs muted">See the day <Icon name="chev" size={14} /></span>
           </div>
           <div className="row" style={{ gap: 14, marginTop: 8 }}>
             <div><div className="xs muted">Energy now</div><b className="num" style={{ fontSize: 26, color: ENERGY_COLOR[t.energy.band.color] }}>{t.energy.now}</b></div>
-            <div><div className="xs muted">Stress, 9 AM</div><b className="num" style={{ fontSize: 26 }}>{t.energy.stressAm ?? '--'}</b></div>
-            <div><div className="xs muted">Stress, 3 PM</div><b className="num" style={{ fontSize: 26 }}>{t.energy.stressPm ?? '--'}</b></div>
+            <div><div className="xs muted">Stress, 9 AM</div><b style={{ fontSize: 18 }}>{stressWord(t.energy.stressAm)}</b></div>
+            <div><div className="xs muted">Stress, 3 PM</div><b style={{ fontSize: 18 }}>{stressWord(t.energy.stressPm)}</b></div>
           </div>
+          {t.energy.said && <div className="xs muted" style={{ marginTop: 6 }}>You said: {t.energy.said} this morning. Energy starts from your answer.</div>}
           <p className="small muted" style={{ margin: '6px 0 0' }}>{t.energy.goodUntilMin != null ? `Best window for a hard session: before ${(() => { const h = Math.floor(t.energy.goodUntilMin / 60); return `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`; })()}.` : 'Energy is under 50 now: keep training easy and get to bed on time.'}</p>
         </button>
       )}
@@ -142,7 +163,8 @@ export function Today() {
       {t.session && t.entitlements?.train && (
         <button className="card tap rise" style={{ textAlign: 'left', animationDelay: '.25s' }} onClick={() => go('train')}>
           <div className="row between">
-            <span className="row" style={{ gap: 6 }}><Icon name="dumbbell" size={18} color="var(--teal)" /><b>Training</b></span>
+            <span className="row" style={{ gap: 6 }}><Icon name="dumbbell" size={18} color="var(--green)" /><b>Training</b></span>
+            {!t.session.rest && <span className="xs muted" style={{ marginLeft: 'auto', marginRight: 6 }}>Readiness</span>}
             {!t.session.rest && <span className={`chip ${t.session.verdict.code === 'push' ? 'green' : t.session.verdict.code === 'rest' ? 'coral' : t.session.verdict.code === 'lighter' ? 'amber' : 'teal'}`}>{t.session.verdict.verdict}</span>}
           </div>
           {t.session.rest ? <p className="small muted" style={{ margin: '8px 0 0' }}>{t.session.subtitle || 'Rest day. A walk counts.'}</p> : (
@@ -172,7 +194,7 @@ export function Today() {
         </button>
         <button className="tile" onClick={() => go('water')}>
           <span className="ico" style={{ background: 'var(--tint-blue)', color: 'var(--blue)', width: 34, height: 34 }}><Icon name="drop" size={18} /></span>
-          <span className="xs muted">Hydration</span>
+          <span className="xs muted">Water · part of Nutrition</span>
           <b className="num" style={{ fontSize: 20 }}>{(t.fluid / 1000).toFixed(1)}<span className="small muted"> / {(t.waterTarget / 1000).toFixed(1)} L</span></b>
           <div className="progressbar"><i style={{ width: `${Math.min(100, (t.fluid / t.waterTarget) * 100)}%`, background: 'var(--blue)' }} /></div>
         </button>
@@ -242,6 +264,8 @@ function TodayPager({ children }) {
     </div>
   );
 }
+
+const stressWord = (v) => (v == null ? '--' : v <= 25 ? 'At rest' : v <= 50 ? 'Low' : v <= 75 ? 'Medium' : 'High');
 
 const longDate = (d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -362,6 +386,32 @@ export function CheckinSheet({ evening }) {
       <p className="small muted" style={{ marginTop: 0 }}>{evening ? 'How are you feeling tonight?' : 'Quick and honest. There are no wrong answers.'}</p>
       <CheckinFields value={v} onChange={setV} phoneOnly={boot?.phoneOnly} showSleep={!evening} />
       <Btn block style={{ marginTop: 18 }} disabled={busy} onClick={async () => { setBusy(true); await act('checkin', v, 'Check-in saved'); closeSheet(); }}>Save check-in</Btn>
+    </Sheet>
+  );
+}
+
+// Weight lives in + Log. One weigh-in updates the Activity insight, weight management in Care and the
+// Nutrition targets together (they follow the smoothed trend).
+export function WeightSheet() {
+  const { closeSheet, act, toast, boot } = useApp();
+  const imperial = boot?.profile?.units === 'imperial';
+  const [v, setV] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const kg = imperial ? Math.round((Number(v) / 2.2046) * 10) / 10 : Number(v);
+      const r = await act('logWeight', { kg });
+      toast(r?.targetsNote ? 'Weight saved. Targets updated for your new weight' : 'Weight saved. Activity and Care are updated');
+      closeSheet();
+    } catch (e) { toast(e.message || 'Could not save'); setBusy(false); }
+  };
+  return (
+    <Sheet title="Log weight" onClose={closeSheet}>
+      <p className="small muted" style={{ marginTop: 0 }}>Weigh in the morning, after the bathroom. We follow the trend, so one heavy morning never moves your targets.</p>
+      <div className="field"><label htmlFor="ws-w">Today's weight ({imperial ? 'lb' : 'kg'})</label><input id="ws-w" className="input" inputMode="decimal" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={imperial ? 'e.g. 170' : 'e.g. 78'} /></div>
+      <p className="xs muted">Shows up in Activity &amp; Fitness, in weight management in Care, and in your protein, water and calorie targets.</p>
+      <Btn block disabled={busy || !v} onClick={save}>Save weight</Btn>
     </Sheet>
   );
 }

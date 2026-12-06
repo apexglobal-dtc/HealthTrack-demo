@@ -6,15 +6,16 @@ export function LogSheet() {
   const { closeSheet, go, openSheet, act, call, toast } = useApp();
   const [menu, setMenu] = useState(null);
   useEffect(() => { call('logMenu').then(setMenu).catch(() => {}); }, []);
+  // Seven buttons at most, ordered by how often members use them. Weight updates Activity, Care and
+  // the Nutrition targets together; Period shows only when Cycle tracking is on.
   const items = [
-    ['Snap a meal', 'camera', 'var(--amber)', 'var(--tint-amber)', () => go('food')],
-    ['Say it', 'mic', 'var(--violet)', 'var(--tint-violet)', () => go('voice')],
-    ['Water', 'drop', 'var(--blue)', 'var(--tint-blue)', async () => { closeSheet(); await act('logWater', { ml: 250 }); toast('250 ml of water logged', () => act('undoLast', { kind: 'water' })); }],
-    ['Coffee', 'coffee', 'var(--amber)', 'var(--tint-amber)', async () => { closeSheet(); await act('logCaffeine', { mg: 95 }); toast('Coffee logged (95 mg)', () => act('undoLast', { kind: 'caffeine' })); }],
-    ['Workout', 'dumbbell', 'var(--teal)', 'var(--tint-teal)', () => go('workout-new')],
-    ['Check-in', 'check', 'var(--green)', 'var(--tint-green)', () => openSheet('checkin')],
-    ['Period', 'calendar', 'var(--coral)', 'var(--tint-coral)', () => go('cycle-log')],
-    ['Lab report', 'file', 'var(--navy)', 'var(--tint-blue)', () => go('lab-upload')],
+    ['Meal', 'camera', 'var(--amber)', 'var(--tint-amber)', () => go('food')],
+    ['Drink', 'drop', 'var(--blue)', 'var(--tint-blue)', () => go('water')],
+    ['How you feel', 'check', 'var(--mind)', 'var(--tint-mind)', () => openSheet('checkin')],
+    ['Workout', 'dumbbell', 'var(--green)', 'var(--tint-green)', () => go('workout-new')],
+    ['Weight', 'scale', 'var(--green)', 'var(--tint-green)', () => openSheet('weight')],
+    ...(menu?.cycleOn ? [['Period', 'dial', 'var(--cycle)', 'var(--tint-cycle)', () => go('cycle-log')]] : []),
+    ['Lab report', 'flask', 'var(--metabolism)', 'var(--tint-metabolism)', () => go('lab-upload')],
   ];
   return (
     <Sheet title="Log" onClose={closeSheet}>
@@ -212,8 +213,8 @@ export function WaterCaffeine() {
   const late = nowM >= d.caffeine.cutoffMin;
   return (
     <div className="stack">
-      <Back to="nutrition" label="Food" />
-      <h1 className="page">Water and caffeine</h1>
+      <Back to="nutrition" label="Nutrition" />
+      <h1 className="page">Drinks</h1>
       <div className="card row" style={{ gap: 18 }}>
         <Vessel value={w.fluid} target={w.target} label={`${w.fluid} of ${w.target} ml`} />
         <div style={{ flex: 1 }}>
@@ -225,9 +226,12 @@ export function WaterCaffeine() {
           </div>
         </div>
       </div>
-      <p className="xs muted" style={{ marginTop: -4 }}>Your target scales with body weight and today's activity. Food water counts too, so this is a guide, not a rule.</p>
+      <p className="xs muted" style={{ marginTop: -4 }}>Water is the Hydration half of Nutrition. Only plain water, sparkling water and unsweetened herbal tea count. Your target follows your weight trend and today's workouts.</p>
+      <div className="row wrap" style={{ gap: 8, marginTop: -4 }}>
+        {[['Sparkling water', 330], ['Herbal tea', 250]].map(([l, ml]) => <button key={l} className="chip select" onClick={() => add(ml)}>{l} · {ml} ml</button>)}
+      </div>
       <div className="card">
-        <div className="row between"><h3>Caffeine</h3>{late && <span className="chip coral">Past your cut-off</span>}</div>
+        <div className="row between"><h3>Coffee and tea</h3>{late ? <span className="chip coral">Past your cut-off</span> : <span className="chip" style={{ fontSize: 11, padding: '2px 8px' }}>Context, not scored</span>}</div>
         <CutoffTimeline logs={d.caffeine.logs} cutoffMin={d.caffeine.cutoffMin} bed={d.caffeine.bed} />
         <div className="grid2" style={{ marginTop: 14 }}>
           {[['Coffee', 95], ['Espresso', 63], ['Tea', 47], ['Energy drink', 80]].map(([l, mg]) => <button key={l} className="chip select" style={{ justifyContent: 'space-between' }} onClick={() => caf(mg, l)}><span>{l}</span><span className="xs muted">{mg} mg</span></button>)}
@@ -235,7 +239,8 @@ export function WaterCaffeine() {
         {late && <p className="small" style={{ marginBottom: 0 }}>Tip: decaf or herbal tea now keeps tonight's sleep safe.</p>}
       </div>
       <div className="card">
-        <h3>Other</h3>
+        <h3>Alcohol and supplements</h3>
+        <p className="xs muted" style={{ margin: 0 }}>Logged as context. They help explain your Sleep and Recovery and never lower your Nutrition score.</p>
         <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
           <button className="chip select" onClick={async () => { await act('logAlcohol'); toast('Drink logged'); }}>🍷 Alcoholic drink</button>
           {['Vitamin D', 'Magnesium', 'Creatine', 'Omega-3'].map((s) => <button key={s} className="chip select" onClick={async () => { await act('logSupplement', { name: s }); toast(`${s} logged`); }}>💊 {s}</button>)}

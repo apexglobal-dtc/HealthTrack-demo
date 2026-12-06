@@ -34,9 +34,8 @@ export function Profile() {
         <div className="list">
           <Item icon="user" color="var(--violet)" tint="var(--tint-violet)" title="Profile and preferences" sub={p.setupSkipped?.length ? `${p.setupSkipped.length} setup step${p.setupSkipped.length > 1 ? 's' : ''} left to finish` : 'About you, sleep rhythm, food and routine'} onClick={() => go('setup')} />
           <Item icon="watch" title="Devices and data sources" sub={h.devices.filter((d) => d.connected).map((d) => d.name).join(', ') || 'Phone only'} to="devices" />
-          <Item icon="file" color="var(--navy)" tint="var(--tint-blue)" title="Biomarkers" sub={h.labsCount ? `${h.labsCount} values from your lab reports` : 'Upload a lab PDF'} to="labs" />
-          {p.sex !== 'male' && <Item icon="calendar" color="var(--coral)" tint="var(--tint-coral)" title="Cycle" sub={h.cycleEnabled ? 'Tracking on' : 'Off'} to="cycle" />}
-          <Item icon="target" color="var(--green)" tint="var(--tint-green)" title="Goals" sub={p.goals.join(', ')} to="goals" />
+          <Item icon="target" color="var(--green)" tint="var(--tint-green)" title="Goals" sub={[...p.goals, p.weightGoal === 'lose' ? 'Weight: lose' : p.weightGoal === 'gain' ? 'Weight: gain' : null].filter(Boolean).join(', ') || 'Set your goals in one place'} to="goals" />
+          {p.sex !== 'male' && <Item icon="dial" color="var(--cycle)" tint="var(--tint-cycle)" title="Cycle tracking" sub={h.cycleEnabled ? 'On · never shared' : 'Off'} to="cycle" />}
           <Item icon="brain" title="What Genie remembers" to="memory" />
           <Item icon="dumbbell" color="var(--teal)" tint="var(--tint-teal)" title="Training plan" to="train-setup" />
           <Item icon="users" color="var(--green)" tint="var(--tint-green)" title="Care team" sub="Your dietitian, coach, employer or clinic, and what each one sees" to="care-team" />
@@ -58,6 +57,7 @@ export function Profile() {
       <div className="card">
         <div className="list">
           <Item icon="shield" title="Privacy and data" to="privacy" />
+          <Item icon="book" title="Glossary" sub="What each word in Health Track means" to="glossary" />
           <Item icon="info" title="About Health Track" to="about" />
           {p.demo && <Item icon="refresh" color="var(--amber)" tint="var(--tint-amber)" title="Reset the demo" sub="Reload a fresh month of sample data" onClick={async () => { await auth.demo({ reset: true }); await refreshBoot(); bump(); go('today'); toast('Demo data reset'); }} />}
           <Item icon="logout" color="var(--coral)" tint="var(--tint-coral)" title="Sign out" onClick={signOut} right={<span />} />
@@ -103,6 +103,12 @@ export function Devices() {
   const phone = nativeApp();
   const pick = (id) => { setVia(id); try { localStorage.setItem('ht.connectVia', id); } catch (e) { /* remembered for this visit only */ } };
   async function connect(id) {
+    // Blood pressure cuffs and glucose sensors feed Care > Vitals only; in the demo they send sample readings.
+    if (d.catalog.find((c) => c.id === id)?.vitals) {
+      setBusy(id);
+      try { await call('connectDevice', { id, provider: 'simulated' }); toast('Connected. Readings show in Care, under Vitals'); setAdding(false); reload(); } catch (e) { toast(e?.message || 'Could not connect'); } finally { setBusy(null); }
+      return;
+    }
     const source = prov?.phone ? phoneSourceFor(id) : null;
     setBusy(id);
     try {
@@ -153,12 +159,12 @@ export function Devices() {
           )}
           <div className="list">
             {prov?.devices && <div className="xs muted" style={{ marginBottom: 6 }}>Demo accounts send 30 days of sample data from Junction, then new data every few hours. No device needed.</div>}
-            {d.catalog.filter((c) => c.id !== 'phone' && !connected.find((x) => x.id === c.id) && (!prov?.devices || prov.devices.includes(c.id))).map((c) => {
+            {d.catalog.filter((c) => c.id !== 'phone' && !connected.find((x) => x.id === c.id) && (c.vitals || !prov?.devices || prov.devices.includes(c.id))).map((c) => {
               const src = prov?.phone ? phoneSourceFor(c.id) : null;
               return (
                 <button key={c.id} className="item" disabled={!!busy} onClick={() => connect(c.id)}>
                   <span className="ico" style={{ background: 'var(--surface2)' }}><Icon name="watch" size={20} /></span>
-                  <span style={{ flex: 1 }}><b className="small">{c.name}</b><div className="xs muted">{src ? `Read on this phone from ${PHONE_SOURCE_NAME[src]}` : [c.stages && 'sleep stages', c.hrv && 'HRV', c.temp && 'temperature', c.vo2 && 'VO2 max'].filter(Boolean).join(' · ') || 'activity'}</div></span>
+                  <span style={{ flex: 1 }}><b className="small">{c.name}</b><div className="xs muted">{c.vitals ? `${c.vitals === 'bp' ? 'Blood pressure' : 'Glucose'} for Care > Vitals · sample readings in the demo` : src ? `Read on this phone from ${PHONE_SOURCE_NAME[src]}` : [c.stages && 'sleep stages', c.hrv && 'HRV', c.temp && 'temperature', c.vo2 && 'VO2 max'].filter(Boolean).join(' · ') || 'activity'}</div></span>
                   {busy === c.id ? <span className="xs muted">Connecting…</span> : <Icon name="plus" size={18} />}
                 </button>
               );
@@ -317,6 +323,45 @@ export function About() {
       <div className="card small">
         <b>Not medical advice</b>
         <p className="muted" style={{ marginBottom: 0 }}>Health Track is a wellness app. It doesn't diagnose, treat or prevent any condition. If something feels wrong, talk to a clinician. In an emergency, call 911.</p>
+      </div>
+    </div>
+  );
+}
+
+// One name per idea (naming recommendation, 6 Dec): the locked words, and the ones we retired.
+const GLOSSARY = [
+  ['Wellness Status', 'Your daily score from 0 to 100, from four pillars. It updates at 6 AM, 12 PM, 5 PM and 9 PM.', 'Health score, daily score'],
+  ['Pillars', 'The four things that score your day, always in this order: Sleep, Recovery, Activity, Nutrition.', 'Signals, trackers'],
+  ['Areas', 'Where every metric lives: Sleep & Rest, Recovery & Restoration, Activity & Fitness, Nutrition & Hydration, Mind & Stress, Cycle tracking, Functional Metabolism.', 'Female Cycle, Labs & Metabolism'],
+  ['Nutrition', 'Fuel (food: energy range, protein, fibre) plus Hydration (water). Only water scores; coffee, tea and alcohol are logged as context.', 'Fuel or Food as a pillar, Water as a pillar'],
+  ['Biomarker Foundation', 'The score from your lab reports, in Care. "Foundation" on small chips.', 'Longevity Foundation'],
+  ['Long view', 'Resting heart rate, HRV and VO2max over months, against your own normal. In Care, under Longevity.', 'Stats'],
+  ['Vitals', 'Blood pressure and blood glucose from a cuff or sensor, as trends against your own normal. In Care.', 'Stats'],
+  ['Readiness', 'A word on your workout card: Push, As planned, Lighter or Rest.', 'A Readiness number on Today'],
+  ['Fitness Score', 'Your weekly training capacity, in Train.', 'Fitness as a pillar'],
+  ['Stress', 'At rest, Low, Medium or High, twice a day. Context, never scored twice.', 'Mind score'],
+  ['Energy', 'The gauge that rises with sleep and drains with stress and effort through the day. It starts from your check-in answer.', 'Charge, Body Battery'],
+  ['How you feel', 'What you log in check-ins and Cycle tracking.', 'Symptoms, diagnosis'],
+  ['Bands', 'Thrive, Steady, Ease up, Recover.', 'Poor, Bad, Abnormal'],
+  ['Trend words', 'Higher, Usual or Lower than your own normal. Missing data shows as Building, never 0.', 'Above or below average'],
+  ['Care', 'The fourth tab: Biomarker Foundation, Longevity, Vitals, your dietitian and Learn.', 'Longevity as a tab, Vital Care'],
+];
+export function Glossary() {
+  return (
+    <div className="stack">
+      <Back to="profile" label="Profile" />
+      <h1 className="page">Glossary</h1>
+      <p className="small muted" style={{ marginTop: -6 }}>One name for each idea, used the same way everywhere in Health Track.</p>
+      <div className="card">
+        <div className="list">
+          {GLOSSARY.map(([term, use, retired]) => (
+            <div key={term} className="item" style={{ alignItems: 'flex-start', display: 'block' }}>
+              <b className="small">{term}</b>
+              <div className="small">{use}</div>
+              <div className="xs faint">We no longer say: {retired}</div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
