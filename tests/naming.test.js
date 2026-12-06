@@ -87,3 +87,21 @@ test('the Energy gauge starts from the check-in answer', () => {
   assert.ok(low.atWake < free.atWake - 15, `${low.atWake} vs ${free.atWake}`);
   assert.equal(low.fromCheckin, true);
 });
+
+test('a focus habit stays the One Thing, with a bigger need of the day shown under it', async () => {
+  const { chooseOneThing } = await import('../src/engine/onething.js');
+  const today = '2026-12-06';
+  const history = [
+    { date: '2026-12-03', actionId: 'decaf-pm', accepted: true, outcome: 'done' },
+    { date: '2026-12-04', actionId: 'decaf-pm', accepted: true, outcome: 'done' },
+    { date: '2026-12-05', actionId: 'decaf-pm', accepted: true, outcome: 'skipped' },
+  ];
+  const e = { sleep: 0.3, recovery: 0.25, activity: 0.2, nutrition: 0.15, hydration: 0.1 };
+  const pillars = { sleep: { score: 75 }, recovery: { score: 30 }, activity: { score: 85 }, nutrition: { score: 85 }, hydration: { score: 90 } };
+  const facts = { lateCafDays: 3, sleepOnCafDays: 6.2, stepTarget: 8000, stress: 4, recovery: 30, lastSleep: 6, soreness: 3, need: 8, avgSleep3: 6.5 };
+  const r = chooseOneThing({ pillars, e, band: 'Recover', readiness: 40, profile: {}, cycle: null, history, today, facts });
+  assert.equal(r.oneThing.id, 'decaf-pm');
+  assert.equal(r.oneThing.focusDone.done, 2);
+  assert.equal(r.oneThing.focusDone.of, 4);
+  assert.ok(r.oneThing.todayNeed && r.oneThing.todayNeed.pillar === 'recovery', JSON.stringify(r.oneThing.todayNeed));
+});

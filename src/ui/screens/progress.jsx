@@ -108,9 +108,9 @@ export function Momentum() {
 
       {p.focus && (
         <div className="card rise" style={{ animationDelay: '.05s' }}>
-          <div className="row between"><b>Focus habit</b><span className="chip violet" style={{ fontSize: 12 }}>Day {p.focus.day} of {p.focus.of}</span></div>
+          <div className="row between"><b>Focus habit</b><span className="chip violet" style={{ fontSize: 12 }}>Done {p.focus.doneRecent} of last {p.focus.span} days</span></div>
           <h3 style={{ margin: '8px 0 4px' }}>{p.focus.title}</h3>
-          <div className="xs muted">Done {p.focus.doneThisWeek} of 7 this week. 5 of 7 for 2 weeks makes it automatic.</div>
+          <div className="xs muted">Week {p.focus.week} · done {p.focus.doneThisWeek} of 7 this week. Doing it on 5 of 7 days for 2 weeks in a row graduates it to "Keep doing".</div>
           <div className="col" style={{ marginTop: 12, gap: 8 }}>
             {p.focus.weeks.map((w, i) => (
               <div key={i} className="streak">{w.map((d) => <i key={d.date} className={d.outcome || 'missed'} title={`${d.date}: ${d.outcome || 'no entry'}`}>{d.outcome === 'done' ? '✓' : ''}</i>)}</div>

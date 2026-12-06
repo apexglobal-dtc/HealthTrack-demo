@@ -75,7 +75,7 @@ export function Today() {
         <div className="card rise" style={{ animationDelay: '.1s', background: 'linear-gradient(150deg, var(--tint-violet), transparent 65%), var(--glass)' }}>
           <div className="row between">
             <span className="row" style={{ gap: 6 }}><Icon name="sparkle" size={18} color="var(--violet)" /><b style={{ color: 'var(--violet)' }}>Your One Thing</b></span>
-            {ot.isFocus && <span className="chip violet" style={{ fontSize: 12, padding: '3px 10px' }}>Habit day {ot.focusDay} of 21</span>}
+            {ot.isFocus && ot.focusDone && <span className="chip violet" style={{ fontSize: 12, padding: '3px 10px' }}>Habit · done {ot.focusDone.done} of last {ot.focusDone.of} day{ot.focusDone.of === 1 ? '' : 's'}</span>}
           </div>
           <h2 style={{ fontSize: 22, margin: '10px 0 6px', letterSpacing: '-.01em' }}>{rec?.smaller ? ot.twoMin : ot.title}</h2>
           <p className="small muted" style={{ margin: 0 }}>{ot.why}</p>
@@ -108,6 +108,16 @@ export function Today() {
           {rec?.outcome && (
             <div className="row" style={{ marginTop: 12 }}>
               <span className={`chip ${rec.outcome === 'done' ? 'green' : rec.outcome === 'partly' ? 'teal' : 'amber'}`}><Icon name="check" size={14} />{rec.outcome === 'done' ? 'Done today' : rec.outcome === 'partly' ? 'Partly done' : 'Skipped today'}</span>
+            </div>
+          )}
+          {ot.todayNeed && (
+            <div className="row" style={{ marginTop: 12, gap: 10, alignItems: 'flex-start', background: 'var(--surface2)', borderRadius: 14, padding: '10px 12px' }}>
+              <span className="ico" style={{ width: 28, height: 28, flex: 'none', background: PILLAR[ot.todayNeed.pillar]?.tint, color: PILLAR[ot.todayNeed.pillar]?.color }}><Icon name={PILLAR[ot.todayNeed.pillar]?.icon || 'info'} size={15} /></span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="xs muted" style={{ fontWeight: 700 }}>Also today's need</div>
+                <div className="small"><b>{ot.todayNeed.title}</b></div>
+                <div className="xs muted">{ot.todayNeed.why} Your habit keeps going alongside it.</div>
+              </div>
             </div>
           )}
           {ot.backOff && <p className="xs muted" style={{ marginTop: 8 }}>You skipped this a few times, so we made it easier. It is fine to go slow.</p>}

@@ -132,7 +132,10 @@ export function habitState(history, today) {
       }
       return days;
     };
-    focusDetail = { ...focus, day, of: 21, weeks: [week(0), week(1), week(2)], doneThisWeek: weekDone(focus.actionId, 0) };
+    // Counter shows days actually done, not days elapsed: "Done 4 of last 5 days" (Ram, 6 Dec).
+    const span = Math.min(7, day);
+    const doneRecent = history.filter((r) => r.actionId === focus.actionId && r.outcome === 'done' && r.date <= today && daysBetween(r.date, today) < span).length;
+    focusDetail = { ...focus, day, of: 21, weeks: [week(0), week(1), week(2)], doneThisWeek: weekDone(focus.actionId, 0), doneRecent, span, week: Math.min(3, Math.ceil(day / 7)) };
     if (day > 21) focusDetail = null;
   }
   const skips7 = last7.filter((r) => ['skipped', 'notforme'].includes(r.outcome));
@@ -192,9 +195,20 @@ export function chooseOneThing({ pillars, e, band, readiness, profile, cycle, hi
   }).sort((a, b) => b.U - a.U || (a.action.effort === 'high') - (b.action.effort === 'high'));
   let pick = scored[0];
   // Focus habit stays the One Thing for 14-21 days unless blocked
+  // Today's need (Ram, 6 Dec: "show both"): when a focus habit holds the One Thing but the day needs
+  // something clearly bigger (a Recover day, or a lever at least 1.5x larger), it shows as one line under it.
+  let need = null;
   if (state.focus) {
     const fh = scored.find((x) => x.action.id === state.focus.actionId);
-    if (fh) pick = fh;
+    if (fh) {
+      // The day's biggest gap is a different pillar and clearly larger (or it is a Recover day):
+      // offer that pillar's best action as today's need.
+      // Only pillars already settled for the day count; food and water still fill as you log.
+      const big = ['sleep', 'recovery', 'activity'].filter((k) => k in gaps).sort((a, b) => gaps[b] - gaps[a])[0];
+      const fg = gaps[fh.action.pillar] || 0;
+      if (big && big !== fh.action.pillar && (pillars[big]?.score ?? 100) < 65 && (lowDay || gaps[big] >= 1.5 * fg)) need = scored.find((x) => x.action.pillar === big) || null;
+      pick = fh;
+    }
   }
   if (!pick) return { oneThing: null, ranked: [], state };
   const smaller = state.backOff;
@@ -210,6 +224,8 @@ export function chooseOneThing({ pillars, e, band, readiness, profile, cycle, hi
       math: { g: pick.g, f: pick.f, p: pick.p, nu: pick.nu, U: pick.U },
       isFocus: state.focus?.actionId === pick.action.id,
       focusDay: state.focus?.actionId === pick.action.id ? state.focus.day : null,
+      focusDone: state.focus?.actionId === pick.action.id ? { done: state.focus.doneRecent, of: state.focus.span, week: state.focus.week } : null,
+      todayNeed: need ? { id: need.action.id, title: fill(need.action.title, facts), twoMin: fill(need.action.twoMin, facts), why: need.action.why(facts), pillar: need.action.pillar } : null,
       backOff: smaller,
     },
     ranked: scored.slice(0, 5).map((x) => ({ id: x.action.id, title: fill(x.action.title, facts), U: x.U, pillar: x.action.pillar })),
