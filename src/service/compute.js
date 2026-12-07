@@ -6,7 +6,7 @@ import {
 } from '../engine/util.js';
 import {
   ENGINE_VERSION, WEIGHTS, bandFor, recoveryBaselines, sleepNeed, sleepScore, recoveryScore,
-  activityScore, nutritionScore, energyNeed, waterTarget, hydrationScore, fuse, readiness, confidence,
+  activityScore, nutritionScore, energyNeed, waterTarget, hydrationScore, nutritionPillar, fuse, readiness, confidence,
   loadBalance, hrMax, stepTarget, checkinScore,
 } from '../engine/wellness.js';
 import { cycleContext, SYMPTOMS } from '../engine/cycle.js';
@@ -118,6 +118,7 @@ export function computeCore(data, wear, date) {
   const wt = waterTarget(p, exHours, !!day.hot);
   const fluid = sum((day.water || []).map((w) => w.ml));
   const hydration = hydrationScore({ fluidMl: fluid, target: wt });
+  const nut = nutritionPillar(nutrition, hydration);
   const illness = !!checkin?.flags?.includes('unwell');
   const fused = fuse({ sleep, recovery, activity, nutrition, hydration, illness, wearable: hasWearable, tstH: night?.tstH, z: recovery?.z, delta: recovery?.delta });
   const hm = hrMax(p, date, workouts);
@@ -125,7 +126,7 @@ export function computeCore(data, wear, date) {
   const ready = readiness(sleep, recovery, lb.LB);
   const conf = confidence(hasWearable, nutrition?.cov ?? 0);
   return {
-    date, asm, day, checkin, hasWearable, cyc, night, N, sleep, base, recovery, activity, en, bed, nutrition, wt, fluid, hydration,
+    date, asm, day, checkin, hasWearable, cyc, night, N, sleep, base, recovery, activity, en, bed, nutrition, wt, fluid, hydration, nut,
     fused, lb, ready, conf, hm, illness,
     band: fused.WS != null ? bandFor(fused.WS) : null,
   };

@@ -360,7 +360,7 @@ export function MyDietitian() {
   ].filter(Boolean);
   return (
     <div className="stack">
-      <Back to={params?.back || 'profile'} />
+      <Back to={params?.back || 'care'} />
       <div className="rise"><div className="eyebrow">Plus + Dietitian</div><h1 className="page">Your dietitian</h1></div>
       <div className="card row" style={{ gap: 12 }}>
         <Avatar name={r.dietitian.name} size={52} live />

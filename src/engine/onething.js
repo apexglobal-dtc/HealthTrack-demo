@@ -77,6 +77,28 @@ export const LADDER = [
 
 export const actionById = (id) => ACTIONS.find((a) => a.id === id);
 
+// The One Thing has two inputs (Ram, 7 Dec): the member's own goals from onboarding, and what the
+// trackers say today. Each goal points at the trackers (and a few actions) it is about.
+export const GOAL_FIT = {
+  'Sleep better': { pillars: ['sleep'] },
+  'More energy': { pillars: ['sleep', 'recovery', 'hydration'] },
+  'Lose weight': { pillars: ['nutrition', 'activity'] },
+  'Build strength': { pillars: ['activity'], actions: ['strength-2', 'program', 'protein-bfast', 'post-train-protein'] },
+  'Manage stress': { pillars: ['recovery', 'sleep'], actions: ['breathing', 'screens-off'] },
+  'Eat better': { pillars: ['nutrition', 'hydration'] },
+  'Get fitter': { pillars: ['activity'], actions: ['brisk-30', 'program'] },
+  'Feel balanced': { pillars: ['sleep', 'recovery', 'activity', 'nutrition', 'hydration'] },
+};
+export function goalFor(action, goals = []) {
+  for (const g of goals) {
+    const m = GOAL_FIT[g];
+    if (!m) continue;
+    if (m.actions?.includes(action.id)) return { goal: g, strong: true };
+  }
+  for (const g of goals) if (GOAL_FIT[g]?.pillars.includes(action.pillar)) return { goal: g, strong: false };
+  return null;
+}
+
 export function fill(text, x) {
   return text.replace('{bed}', x.windDownClock || '10:00 pm').replace('{target}', (x.stepTarget || 8000).toLocaleString());
 }
@@ -114,9 +136,9 @@ export function habitState(history, today) {
   };
   const ids = [...new Set(history.map((r) => r.actionId))];
   for (const id of ids) {
-    // F9.10 graduate when done >= 5 of 7 days in 2 consecutive weeks
+    // F9.10 graduate when done >= 5 of 7 days for 3 consecutive weeks (Ram, 7 Dec: three weeks makes a habit)
     for (let off = 0; off < 60; off += 7) {
-      if (weekDone(id, off) >= 5 && weekDone(id, off + 7) >= 5) { graduated.push({ actionId: id, on: addDays(today, -off) }); break; }
+      if (weekDone(id, off) >= 5 && weekDone(id, off + 7) >= 5 && weekDone(id, off + 14) >= 5) { graduated.push({ actionId: id, on: addDays(today, -off) }); break; }
     }
   }
   if (focus && graduated.find((g) => g.actionId === focus.actionId)) focus = null;
@@ -132,7 +154,10 @@ export function habitState(history, today) {
       }
       return days;
     };
-    focusDetail = { ...focus, day, of: 21, weeks: [week(0), week(1), week(2)], doneThisWeek: weekDone(focus.actionId, 0) };
+    // Counter shows days actually done, not days elapsed: "Done 4 of last 5 days" (Ram, 6 Dec).
+    const span = Math.min(7, day);
+    const doneRecent = history.filter((r) => r.actionId === focus.actionId && r.outcome === 'done' && r.date <= today && daysBetween(r.date, today) < span).length;
+    focusDetail = { ...focus, day, of: 21, weeks: [week(0), week(1), week(2)], doneThisWeek: weekDone(focus.actionId, 0), doneRecent, span, week: Math.min(3, Math.ceil(day / 7)) };
     if (day > 21) focusDetail = null;
   }
   const skips7 = last7.filter((r) => ['skipped', 'notforme'].includes(r.outcome));
@@ -166,7 +191,8 @@ export function chooseOneThing({ pillars, e, band, readiness, profile, cycle, hi
     if (a.cycleCare && a.id === 'cycle-heat' && !(cycle?.SB >= 34)) continue;
     if (a.cycleCare && a.id === 'cycle-sleep' && !(facts.fatigue >= 2)) continue;
     if (a.needsFitness && !fitnessGoal) continue;
-    if (!a.cycleCare && !(gaps[a.pillar] > 0) && state.focus?.actionId !== a.id) continue;
+    // A tracker gap, or the member's own goal, makes an action a candidate.
+    if (!a.cycleCare && !(gaps[a.pillar] > 0) && state.focus?.actionId !== a.id && !goalFor(a, profile.goals)) continue;
     // F9.3 filters
     if (a.effort === 'high' && lowDay) continue;
     if (a.id === 'eat-enough' && !(facts.underEating)) continue;
@@ -180,21 +206,35 @@ export function chooseOneThing({ pillars, e, band, readiness, profile, cycle, hi
   const scored = candidates.map((a) => {
     const c = a.pillar;
     const s = pillars[c]?.score ?? 60;
-    const g = Math.min(100 - s, a.uplift) * (e[c] || 0.1) * (a.cycleCare ? 1 : 1); // F9.4
+    // F9.4 gain: the tracker gap, with a floor for goal actions so a goal still counts on a good day
+    const gf = goalFor(a, profile.goals);
+    const g = Math.max(Math.min(100 - s, a.uplift), gf ? a.uplift * 0.4 : 0) * (e[c] || 0.1);
+    const goalBoost = gf ? (gf.strong ? 1.35 : 1.2) : 1;
     let f = a.f; // F9.5
     if (cycle?.SB >= 50 && a.effort === 'high') f *= 0.7;
     if (a.cycleCare && cycle?.SB >= 50) f = 1.0;
     const p = successRate(history, a.id); // F9.6
     const n = offered7(a.id);
     const nu = state.focus?.actionId === a.id ? 1.0 : n === 0 ? 1.0 : n === 1 ? 0.7 : 0.4; // F9.7
-    const U = g * f * p * nu; // F9.8
-    return { action: a, g: round(g, 2), f: round(f, 2), p: round(p, 2), nu, U: round(U, 3) };
+    const U = g * f * p * nu * goalBoost; // F9.8, times the goal fit
+    return { action: a, g: round(g, 2), f: round(f, 2), p: round(p, 2), nu, goal: gf?.goal || null, goalBoost, U: round(U, 3) };
   }).sort((a, b) => b.U - a.U || (a.action.effort === 'high') - (b.action.effort === 'high'));
   let pick = scored[0];
   // Focus habit stays the One Thing for 14-21 days unless blocked
+  // Today's need (Ram, 6 Dec: "show both"): when a focus habit holds the One Thing but the day needs
+  // something clearly bigger (a Recover day, or a lever at least 1.5x larger), it shows as one line under it.
+  let need = null;
   if (state.focus) {
     const fh = scored.find((x) => x.action.id === state.focus.actionId);
-    if (fh) pick = fh;
+    if (fh) {
+      // The day's biggest gap is a different pillar and clearly larger (or it is a Recover day):
+      // offer that pillar's best action as today's need.
+      // Only pillars already settled for the day count; food and water still fill as you log.
+      const big = ['sleep', 'recovery', 'activity'].filter((k) => k in gaps).sort((a, b) => gaps[b] - gaps[a])[0];
+      const fg = gaps[fh.action.pillar] || 0;
+      if (big && big !== fh.action.pillar && (pillars[big]?.score ?? 100) < 65 && (lowDay || gaps[big] >= 1.5 * fg)) need = scored.find((x) => x.action.pillar === big) || null;
+      pick = fh;
+    }
   }
   if (!pick) return { oneThing: null, ranked: [], state };
   const smaller = state.backOff;
@@ -207,9 +247,13 @@ export function chooseOneThing({ pillars, e, band, readiness, profile, cycle, hi
       pillar: pick.action.pillar,
       moment: pick.action.moment,
       evidence: pick.action.evidence,
-      math: { g: pick.g, f: pick.f, p: pick.p, nu: pick.nu, U: pick.U },
+      math: { g: pick.g, f: pick.f, p: pick.p, nu: pick.nu, goal: pick.goalBoost, U: pick.U },
+      // Why this one: which goal it serves and which tracker it lifts
+      basis: { goal: pick.goal, tracker: pick.action.pillar, gap: round(gaps[pick.action.pillar] || 0, 2), pillarScore: pillars[pick.action.pillar]?.score != null ? Math.round(pillars[pick.action.pillar].score) : null },
       isFocus: state.focus?.actionId === pick.action.id,
       focusDay: state.focus?.actionId === pick.action.id ? state.focus.day : null,
+      focusDone: state.focus?.actionId === pick.action.id ? { done: state.focus.doneRecent, of: state.focus.span, week: state.focus.week } : null,
+      todayNeed: need ? { id: need.action.id, title: fill(need.action.title, facts), twoMin: fill(need.action.twoMin, facts), why: need.action.why(facts), pillar: need.action.pillar } : null,
       backOff: smaller,
     },
     ranked: scored.slice(0, 5).map((x) => ({ id: x.action.id, title: fill(x.action.title, facts), U: x.U, pillar: x.action.pillar })),

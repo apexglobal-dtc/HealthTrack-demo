@@ -77,8 +77,9 @@ export function EnergyStress() {
   const ec = ENERGY_COLOR[e?.band?.color] || 'var(--amber)';
   return (
     <div className="stack">
-      <Back to="insights" />
-      <div className="rise"><div className="eyebrow">Insights</div><h1 className="page">Energy and stress</h1></div>
+      <Back to="progress" label="Progress" />
+      <div className="rise"><div className="eyebrow">Context · not scored</div><h1 className="page">Mind &amp; Stress</h1></div>
+      <p className="small muted" style={{ marginTop: -6 }}>Stress already counts once, through your check-in in Recovery, so a stressful week never lowers your status twice.</p>
 
       {e ? (
         <div className="card rise">
@@ -95,6 +96,7 @@ export function EnergyStress() {
               {e.parts.rest > 0 && <div className="kv"><span>Calm stretches</span><b className="num">+{e.parts.rest}</b></div>}
             </div>
           </div>
+          {e.fromCheckin && <div className="small" style={{ marginTop: 10, background: 'var(--surface2)', borderRadius: 12, padding: '8px 12px' }}>You said: <b>{['', 'very low', 'low', 'okay', 'good', 'great'][e.checkinEnergy]}</b> this morning. Energy starts from your answer, then follows your sleep, stress and activity.</div>}
           <div style={{ marginTop: 10 }}><EnergyCurve curve={e.curve} nowMin={d.nowMin} /></div>
           <p className="small" style={{ margin: '6px 0 0' }}>{e.goodUntilMin != null ? <>Energy stays above 50 until about <b>{clock12(e.goodUntilMin)}</b>. That is your best window for a hard session today.</> : <>Energy is under 50 for the rest of the day. Keep training easy and protect tonight's sleep.</>}</p>
           <p className="xs muted" style={{ marginBottom: 0 }}>Energy is charged by last night's sleep ({e.tstH} h) and this morning's recovery ({Math.round(e.parts.recovery)}), and falls with time awake, stress and hard activity. The dashed line is where it heads if the rest of the day is calm.</p>
@@ -110,7 +112,7 @@ export function EnergyStress() {
       <div className="card rise" style={{ animationDelay: '.1s' }}>
         <div className="row between"><h3 style={{ margin: 0 }}>Last 14 days</h3>{d.stressAvg7 != null && <span className="xs muted">7-day average {d.stressAvg7}</span>}</div>
         <StressBars series={d.series} />
-        <div className="row wrap xs muted" style={{ gap: '4px 12px' }}><span className="row" style={{ gap: 4, whiteSpace: 'nowrap' }}><i style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--teal)', opacity: 0.55, display: 'inline-block' }} />9 AM</span><span className="row" style={{ gap: 4, whiteSpace: 'nowrap' }}><i style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--teal)', display: 'inline-block' }} />3 PM</span><span>0 to 25 resting · 26 to 50 low · 51 to 75 medium · 76+ high</span></div>
+        <div className="row wrap xs muted" style={{ gap: '4px 12px' }}><span className="row" style={{ gap: 4, whiteSpace: 'nowrap' }}><i style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--teal)', opacity: 0.55, display: 'inline-block' }} />9 AM</span><span className="row" style={{ gap: 4, whiteSpace: 'nowrap' }}><i style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--teal)', display: 'inline-block' }} />3 PM</span><span>0 to 25 at rest · 26 to 50 low · 51 to 75 medium · 76+ high</span></div>
         {d.alert && <div className="notice warn" style={{ marginTop: 10 }}><Icon name="info" /><div>{d.alert.text} Health Genie can help you plan a lighter evening.</div></div>}
       </div>
 

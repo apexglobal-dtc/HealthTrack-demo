@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp, useLoad, Icon, Btn, Back, Loading, Locked, Empty } from '../kit.jsx';
 import { Ring, CountUp, RangeBullet } from '../viz.jsx';
 import { pdfToText } from '../pdf.js';
@@ -7,22 +7,23 @@ import { SAMPLE_LAB_TEXT } from '../../engine/foundation.js';
 const STATUS_CHIP = { Optimal: 'green', 'In range': 'teal', 'Worth a look': 'amber' };
 
 export function Labs() {
-  const { go, ent } = useApp();
+  const { go, ent, call } = useApp();
   const { data: d } = useLoad('labs');
-  if (ent && ent.labs === false) return <><Back to="profile" label="Profile" /><Locked what="Lab reports" /></>;
+  useEffect(() => { call('markLabsSeen').catch(() => {}); }, []);
+  if (ent && ent.labs === false) return <><Back to="care" label="Care" /><Locked what="Lab reports" /></>;
   if (!d) return <Loading />;
   return (
     <div className="stack">
-      <Back to="profile" label="Profile" />
-      <h1 className="page">Biomarkers</h1>
+      <Back to="care" label="Care" />
+      <h1 className="page">Biomarker Foundation</h1>
       {!d.rows.length ? (
-        <Empty icon="file" title="Add your first lab report" body="Upload a PDF from your doctor or lab. We read it, you confirm every value, and you get a Foundation score." action={<Btn onClick={() => go('lab-upload')}>Upload a PDF</Btn>} />
+        <Empty icon="file" title="Add your first lab report" body="Upload a PDF from your doctor or lab. We read it, you confirm every value, and you get a Biomarker Foundation score." action={<Btn onClick={() => go('lab-upload')}>Upload a PDF</Btn>} />
       ) : (
         <>
           <div className="card row" style={{ gap: 18 }}>
             <Ring value={d.score} size={120} stroke={12} color="var(--navy)"><div className="num" style={{ fontSize: 34, fontWeight: 800 }}><CountUp to={d.score ?? 0} /></div></Ring>
             <div style={{ flex: 1 }}>
-              <div className="xs muted">Foundation score</div>
+              <div className="xs muted">Biomarker Foundation score (beta)</div>
               <b>{d.panelCoverage} markers · tested {new Date(d.testDate + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</b>
               <div className="xs muted" style={{ marginTop: 4 }}>{d.confidence} confidence. Labs older than 12 months count less.</div>
             </div>
@@ -74,7 +75,7 @@ export function LabUpload() {
   }
   return (
     <div className="stack">
-      <Back to="labs" label="Biomarkers" />
+      <Back to="labs" label="Foundation" />
       <h1 className="page">Upload a lab report</h1>
       {stage === 'pick' && (
         <>
@@ -125,11 +126,11 @@ export function MarkerDetail() {
   if (!d) return <Loading />;
   const r = d.rows.find((x) => x.key === params.key);
   const def = d.markers.find((x) => x.key === params.key);
-  if (!r) return <><Back to="labs" label="Biomarkers" /><p>Not found.</p></>;
+  if (!r) return <><Back to="labs" label="Foundation" /><p>Not found.</p></>;
   const hist = d.history[r.key] || [];
   return (
     <div className="stack">
-      <Back to="labs" label="Biomarkers" />
+      <Back to="labs" label="Foundation" />
       <h1 className="page">{r.name}</h1>
       <div className="card">
         <div className="row between"><div className="num" style={{ fontSize: 34, fontWeight: 800 }}>{r.value}<span className="small muted"> {r.unit}</span></div><span className={`chip ${STATUS_CHIP[r.status] || ''}`}>{r.status}</span></div>

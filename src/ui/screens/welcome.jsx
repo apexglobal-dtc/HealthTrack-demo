@@ -30,7 +30,7 @@ export function Welcome({ onSignUp, onSignIn, onDemo, onPro }) {
         <div className="float-chip" style={{ bottom: 30, right: 30, animationDelay: '.24s, 1.8s' }}><span className="ico" style={{ width: 32, height: 32, background: '#DDF1F6', color: '#1BA7C9' }}><Icon name="drop" size={18} /></span><span style={{ color: '#4A6175' }}>Hydration</span><b>2.5 L</b></div>
       </div>
       <div style={{ padding: '6px 24px 28px' }} className="rise">
-        <h1 style={{ fontSize: 38, lineHeight: 1.05, margin: 0, letterSpacing: '-.03em', fontWeight: 800 }}>Welcome<br />to <span className="gradtext">HealthTrack</span></h1>
+        <h1 style={{ fontSize: 38, lineHeight: 1.05, margin: 0, letterSpacing: '-.03em', fontWeight: 800 }}>Welcome<br />to <span className="gradtext">Health Track</span></h1>
         <p style={{ color: '#4A6175', fontSize: 17, margin: '10px 0 18px' }}>Your wellness, in one place.</p>
         <button className="btn primary block" onClick={onSignUp} style={{ height: 56, borderRadius: 99 }}>Sign up</button>
         <button className="btn block" onClick={onSignIn} style={{ marginTop: 10, height: 56, borderRadius: 99, background: '#fff', color: '#163C82' }}>Sign in</button>

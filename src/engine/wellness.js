@@ -273,7 +273,8 @@ export function nutritionScore({ profile, meals, caffeine, alcohol, need, bedtim
   const pt = proteinTarget || 1.2;
   const P = Math.min(100, (100 * proteinH) / (pt * kg)); // F5.7
   const F = Math.min(100, (100 * fiberH) / ((14 * need) / 1000)); // F5.8
-  // F5.9 timing
+  // F5.9 timing is no longer scored (naming recommendation, 6 Dec): late caffeine and drinks are
+  // logged as context and explain Sleep and Recovery instead. lateCaf stays as an insight input.
   let lateCaf = 0;
   const lastCaf = caffeine.length ? caffeine.reduce((a, b) => (a.minute > b.minute ? a : b)) : null;
   if (lastCaf) {
@@ -281,9 +282,9 @@ export function nutritionScore({ profile, meals, caffeine, alcohol, need, bedtim
     const hoursToBed = ((bedtimeMin - lastCaf.minute + 1440) % 1440) / 60;
     lateCaf = hoursToBed < (totalMg > 150 ? 13.2 : 8.8) ? 1 : 0;
   }
-  const TM = Math.max(0, 100 - 30 * lateCaf - 15 * Math.max(0, (alcohol || 0) - 1));
+  const TM = null;
   const ed = profile.edFlag;
-  const score = ed ? 0.4 * P + 0.35 * F + 0.25 * TM : 0.3 * E + 0.3 * P + 0.25 * F + 0.15 * TM; // F5.10
+  const score = ed ? 0.55 * P + 0.45 * F : 0.35 * E + 0.35 * P + 0.3 * F; // F5.10, reweighted without timing
   return {
     score: round(score, 1), cov: round(cov, 2), confirmed, unconfirmed, usual,
     E: ed ? null : round(E, 1), P: round(P, 1), F: round(F, 1), TM, lateCaf: !!lateCaf,
@@ -301,6 +302,16 @@ export function hydrationScore({ fluidMl, target }) {
   if (!fluidMl) return null; // weight 0.10 only when water logged
   const score = Math.min(100, (100 * fluidMl) / target); // F6.2
   return { score: round(score, 1), fluid: fluidMl, target, overdrinking: fluidMl > 1.5 * target };
+}
+
+// Nutrition & Hydration as one pillar ring: food (up to 15%, scaled by coverage) and water (10%)
+// keep their own weights inside the status; the ring shows their weighted average.
+export function nutritionPillar(nutrition, hydration) {
+  const wf = nutrition ? WEIGHTS.nutrition * nutrition.cov : 0;
+  const ww = hydration ? WEIGHTS.hydration : 0;
+  if (!wf && !ww) return null;
+  const score = (wf * (nutrition?.score || 0) + ww * (hydration?.score || 0)) / (wf + ww);
+  return { score: round(score, 1), fuel: nutrition ? round(nutrition.score) : null, hydration: hydration ? round(hydration.score) : null, weight: round(wf + ww, 3) };
 }
 
 // ---------------- F7 fusion, caps and outputs ----------------

@@ -18,6 +18,9 @@ export const DEVICE_CATALOG = [
   { id: 'ultrahuman', name: 'Ultrahuman Ring', kind: 'ring', stages: true, hrv: 'rmssd', temp: true, vo2: false },
   { id: 'amazfit', name: 'Amazfit', kind: 'watch', stages: true, hrv: 'rmssd', temp: false, vo2: true },
   { id: 'eight_sleep', name: 'Eight Sleep', kind: 'bed', stages: true, hrv: 'rmssd', temp: false, vo2: false, noSteps: true },
+  // Vitals only (Care > Vitals): never a source for sleep, steps or the Wellness Status.
+  { id: 'bp_cuff', name: 'Blood pressure cuff (Omron, Withings)', kind: 'cuff', stages: false, hrv: null, temp: false, vo2: false, noSteps: true, vitals: 'bp' },
+  { id: 'cgm', name: 'Glucose sensor (Dexcom, FreeStyle Libre)', kind: 'cgm', stages: false, hrv: null, temp: false, vo2: false, noSteps: true, vitals: 'glucose' },
   { id: 'phone', name: 'This phone (motion and screen use)', kind: 'phone', stages: false, hrv: null, temp: false, vo2: false },
 ];
 
