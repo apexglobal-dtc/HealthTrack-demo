@@ -407,25 +407,29 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
   // Check-ins: four cards (Fuel, Hydration, Training & Activity, Sleep & Rest), each with times the member can
   // edit. Logging only; meal ideas live in the Plan. Anything can also be logged at any time from + Log.
   const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
-  const CHECKIN_TIMES = { snack: '15:30', water: ['10:00', '15:00'], workout: '18:00', nap: '14:00' };
+  const anyClock = (v) => { const m = /^(\d{1,2}):(\d{2})\s*(am|pm)?/i.exec(String(v || '')); if (!m) return null; let h = Number(m[1]) % (m[3] ? 12 : 24); if (m[3] && m[3].toLowerCase() === 'pm') h += 12; return h * 60 + Number(m[2]); };
+  const CHECKIN_TIMES = { feel: null, snack: '15:30', water: ['10:00', '15:00'], workout: '18:00', nap: '14:00' };
   function logSlots(p, c, td) {
     const mt = { breakfast: '07:30', lunch: '12:30', dinner: '19:00', ...(p.mealTimes || {}) };
     const ct = { ...CHECKIN_TIMES, ...(p.checkinTimes || {}) };
+    ct.feel ||= hhmm(alertSlots(c)[0].min);
     const meals = c.day.meals || [];
     const nm = nowMin();
-    const hasMeal = (name) => meals.some((m) => mealSlotOf(m) === name);
+    const mealOf = (name) => meals.find((m) => mealSlotOf(m) === name);
+    const hasMeal = (name) => !!mealOf(name);
     const water = c.day.water || [];
+    const inWin = (at) => water.find((w) => w.minute >= clockToMin(at) - 90 && w.minute <= clockToMin(at) + 120);
     const caf = c.day.caffeine || [];
     const sess = td.session;
     const trained = c.asm.workouts.some((w) => w.date === c.date);
     const naps = c.day.naps || [];
-    const slot = (x) => { const min = clockToMin(x.at); return { ...x, min, time: alertLabel(min), due: !x.done && !x.optional && min <= nm + 30 }; };
-    const fuel = ['breakfast', 'lunch', 'snack', 'dinner'].map((k) => slot({ id: k, field: k === 'snack' ? 'checkin.snack' : `meal.${k}`, label: k[0].toUpperCase() + k.slice(1), at: k === 'snack' ? ct.snack : mt[k], kind: 'meal', done: hasMeal(k[0].toUpperCase() + k.slice(1)), optional: k === 'snack' }));
-    const hyd = ct.water.map((at, i) => slot({ id: `water${i}`, field: `checkin.water.${i}`, label: i === 0 ? 'Morning drinks' : 'Afternoon drinks', at, kind: 'drink', done: water.some((w) => w.minute >= clockToMin(at) - 90 && w.minute <= clockToMin(at) + 120) }));
+    const slot = (x) => { const min = clockToMin(x.at); return { ...x, min, time: alertLabel(min), logged: x.loggedMin != null ? alertLabel(x.loggedMin) : null, due: !x.done && !x.optional && min <= nm + 30 }; };
+    const fuel = ['breakfast', 'lunch', 'snack', 'dinner'].map((k) => slot({ id: k, field: k === 'snack' ? 'checkin.snack' : `meal.${k}`, label: k[0].toUpperCase() + k.slice(1), at: k === 'snack' ? ct.snack : mt[k], kind: 'meal', done: hasMeal(k[0].toUpperCase() + k.slice(1)), loggedMin: mealOf(k[0].toUpperCase() + k.slice(1))?.minute, optional: k === 'snack' }));
+    const hyd = ct.water.map((at, i) => slot({ id: `water${i}`, field: `checkin.water.${i}`, label: i === 0 ? 'Morning drinks' : 'Afternoon drinks', at, kind: 'drink', done: !!inWin(at), loggedMin: inWin(at)?.minute }));
     const train = [slot({ id: 'workout', field: 'checkin.workout', label: sess && !sess.rest ? sess.title : 'Movement or workout', at: ct.workout, kind: 'workout', done: trained || !!sess?.exercises?.length && sess.exercises.every((e) => e.done >= e.sets), optional: !sess || sess.rest })];
     const rest = [
-      slot({ id: 'feel', field: null, label: 'Morning check-in', at: hhmm(alertSlots(c)[0].min), kind: 'feel', done: !!c.checkin }),
-      slot({ id: 'nap', field: 'checkin.nap', label: 'Afternoon nap', at: ct.nap, kind: 'nap', done: naps.length > 0, optional: true }),
+      slot({ id: 'feel', field: 'checkin.feel', label: 'Morning check-in', at: ct.feel, kind: 'feel', done: !!c.checkin, loggedMin: anyClock(c.checkin?.at) }),
+      slot({ id: 'nap', field: 'checkin.nap', label: 'Afternoon nap', at: ct.nap, kind: 'nap', done: naps.length > 0, loggedMin: naps[0]?.minute, optional: true }),
     ];
     const sum = (arr) => ({ done: arr.filter((x) => x.done).length, total: arr.filter((x) => !x.optional || x.done).length, due: arr.filter((x) => x.due).length });
     const groups = [

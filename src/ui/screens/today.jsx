@@ -275,7 +275,7 @@ function CheckinCards({ ci, next }) {
   const [editing, setEditing] = useState(null);
   const saveTime = async (x, at) => { setEditing(null); if (at && at !== x.at) await act('setCheckinTime', { field: x.field, at }, `${x.label} moved to ${fmt12(at)}`); };
   const logBtn = (x) => {
-    if (x.done) return <span className="chip green" style={{ fontSize: 11, padding: '2px 8px' }}><Icon name="check" size={12} />Logged</span>;
+    if (x.done) return <span className="chip green" style={{ fontSize: 11, padding: '2px 8px' }}><Icon name="check" size={12} />{x.logged ? `Logged ${x.logged}` : 'Logged'}</span>;
     const cls = `chip ${x.due ? 'on-due' : ''}`;
     if (x.kind === 'meal') return <button className={cls} onClick={() => go('food', { meal: x.label, back: 'today' })}><Icon name="camera" size={13} />Log</button>;
     if (x.kind === 'workout') return <button className={cls} onClick={() => go('workout-new')}>Log</button>;

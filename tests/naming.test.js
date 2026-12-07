@@ -120,3 +120,14 @@ test('check-ins come as four cards with times the member can change', async () =
   assert.ok(ci.groups[3].slots.find((x) => x.id === 'nap').done);
   await assert.rejects(() => svc.setCheckinTime('u1', { field: 'checkin.bogus', at: '10:00' }));
 });
+
+test('morning check-in time is editable and shows when it was logged', async () => {
+  const svc = make(at(13));
+  await svc.seedDemoPersona('u1');
+  await svc.setCheckinTime('u1', { field: 'checkin.feel', at: '07:00' });
+  const rest = (await svc.getToday('u1')).checkins.groups[3];
+  const feel = rest.slots.find((x) => x.id === 'feel');
+  assert.equal(feel.time, '7 AM');
+  assert.ok(feel.field);
+  assert.ok(!feel.done || feel.logged, 'a logged check-in shows its time');
+});
