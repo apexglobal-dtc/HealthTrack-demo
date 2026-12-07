@@ -62,7 +62,7 @@ export const ACTIONS = [
     why: () => `You logged heavy flow on 2 or more days this cycle; iron needs are higher on those days.` },
   { id: 'cycle-sleep', pillar: 'sleep', title: 'Go to bed 30 minutes earlier tonight', twoMin: 'Start winding down 15 minutes earlier', uplift: 5, f: 1.0, moment: 'evening', evidence: 'B', cycleCare: true,
     why: (x) => `Fatigue is high today (${x.fatigue} of 3); extra sleep helps more than pushing through.` },
-  // Fitness ladder rungs (F12.20)
+  // Habit ladder rungs for movement (F12.20)
   { id: 'program', pillar: 'activity', title: 'Follow today\'s planned session from Train', twoMin: 'Do just the first exercise', uplift: 8, f: 0.7, effort: 'high', moment: 'morning', evidence: 'A', ladder: 'program', needsFitness: true,
     why: (x) => `Your ${x.fitnessGoal} program has ${x.plannedToday} planned today.` },
 ];

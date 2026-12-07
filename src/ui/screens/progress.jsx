@@ -187,12 +187,12 @@ export function Momentum() {
       </div>
 
       <div className="card">
-        <h3>Fitness ladder</h3>
-        <p className="xs muted" style={{ marginTop: 0 }}>One rung at a time. Each unlocks when the one below is steady.</p>
+        <h3>Habit ladder</h3>
+        <p className="xs muted" style={{ marginTop: 0 }}>Each rung is a One Thing you kept for 3 weeks. Climb one rung at a time; the next unlocks when the one below is a habit.</p>
         <div className="ladder">
           {p.ladder.map((r, i) => (
             <div key={r.id} className={`rung ${r.state}`}>
-              <span className="ico" style={{ width: 34, height: 34, background: r.state === 'done' ? 'var(--green)' : r.state === 'current' ? 'var(--violet)' : 'var(--track)', color: '#fff', borderRadius: 99 }}>{r.state === 'done' ? <Icon name="check" size={16} /> : r.state === 'locked' ? <Icon name="lock" size={14} /> : i + 1}</span>
+              <span className="ico" style={{ width: 34, height: 34, background: r.state === 'graduated' ? 'var(--green)' : r.state === 'current' ? 'var(--violet)' : 'var(--track)', color: '#fff', borderRadius: 99 }}>{r.state === 'graduated' ? <Icon name="check" size={16} /> : r.state === 'locked' ? <Icon name="lock" size={14} /> : i + 1}</span>
               <div><b className="small">{r.title}</b><div className="xs muted">{r.rule}</div></div>
             </div>
           ))}

@@ -395,3 +395,21 @@ textarea.input { height: auto; padding: 12px 14px; }
 .learn-row { display: grid; grid-auto-flow: column; grid-auto-columns: 72%; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
 .learn-card { scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; border-radius: 20px; text-align: left; color: var(--c); background: linear-gradient(150deg, color-mix(in srgb, var(--c) 16%, transparent), var(--glass)); border: 1px solid var(--line); }
 .learn-card b { color: var(--text); }
+
+/* Check-ins: accordion cards */
+:where(.ht) .ci-acc { display: flex; flex-direction: column; gap: 8px; }
+:where(.ht) .ci-card { border-radius: 16px; border: 1.5px solid var(--line); background: var(--surface); overflow: hidden; transition: border-color .2s, box-shadow .2s; }
+:where(.ht) .ci-card.open { border-color: color-mix(in srgb, var(--c) 55%, transparent); box-shadow: 0 6px 18px -12px var(--c); }
+:where(.ht) .ci-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; background: none; border: 0; color: var(--text); }
+:where(.ht) .ci-card.open .ci-head { background: var(--t); }
+:where(.ht) .ci-head .ico { width: 34px; height: 34px; background: var(--t); color: var(--c); flex: none; }
+:where(.ht) .ci-card.open .ci-head .ico { background: var(--c); color: #fff; }
+:where(.ht) .ci-chev { display: inline-flex; color: var(--muted); transform: rotate(90deg); transition: transform .2s; }
+:where(.ht) .ci-card.open .ci-chev { transform: rotate(-90deg); }
+:where(.ht) .ci-body { padding: 4px 12px 12px; animation: fade .25s ease; }
+:where(.ht) .ci-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+:where(.ht) .ci-row:last-of-type { border-bottom: 0; }
+:where(.ht) .ci-time { display: inline-flex; align-items: center; gap: 4px; min-width: 76px; padding: 4px 8px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); background: var(--t); color: var(--c); font-size: 12px; font-weight: 700; justify-content: center; }
+:where(.ht) .ci-time:disabled { opacity: .85; border-style: dashed; }
+:where(.ht) .ci-time-input { min-width: 76px; padding: 3px 6px; border-radius: 10px; border: 1.5px solid var(--c); font: inherit; font-size: 13px; background: var(--surface); color: var(--text); }
+:where(.ht) .chip.on-due { background: var(--c); color: #fff; }

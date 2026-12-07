@@ -105,3 +105,18 @@ test('a focus habit stays the One Thing, with a bigger need of the day shown und
   assert.equal(r.oneThing.focusDone.of, 4);
   assert.ok(r.oneThing.todayNeed && r.oneThing.todayNeed.pillar === 'recovery', JSON.stringify(r.oneThing.todayNeed));
 });
+
+test('check-ins come as four cards with times the member can change', async () => {
+  const svc = make(at(13));
+  await svc.seedDemoPersona('u1');
+  let ci = (await svc.getToday('u1')).checkins;
+  assert.deepEqual(ci.groups.map((g) => g.id), ['fuel', 'hydration', 'training', 'rest']);
+  await svc.setCheckinTime('u1', { field: 'meal.lunch', at: '13:15' });
+  await svc.setCheckinTime('u1', { field: 'checkin.water.1', at: '16:00' });
+  await svc.logNap('u1', { minutes: 25 });
+  ci = (await svc.getToday('u1')).checkins;
+  assert.equal(ci.groups[0].slots.find((x) => x.id === 'lunch').time, '1:15 PM');
+  assert.equal(ci.groups[1].slots[1].at, '16:00');
+  assert.ok(ci.groups[3].slots.find((x) => x.id === 'nap').done);
+  await assert.rejects(() => svc.setCheckinTime('u1', { field: 'checkin.bogus', at: '10:00' }));
+});
