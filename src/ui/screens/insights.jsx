@@ -19,7 +19,7 @@ export function StatusExplained() {
           <div className="xs muted">of 100</div>
         </SegRing>
         <p className="xs muted" style={{ marginTop: 6 }}>Each arc's length is the tracker's weight; how full it is shows its score.</p>
-        <p className="small" style={{ marginTop: 6 }}>Four pillars, each scored 0 to 100: Sleep 30%, Recovery 25%, Activity 20% and Nutrition up to 25% (food up to 15%, scaled by how much you log, plus water 10%). When a pillar has partial data, its share shrinks instead of us guessing. Coffee, tea and alcohol are logged as context and never scored.</p>
+        <p className="small" style={{ marginTop: 6 }}>Four trackers, each scored 0 to 100: Sleep 30%, Recovery 25%, Activity 20% and Nutrition up to 25% (food up to 15%, scaled by how much you log, plus water 10%). When a tracker has partial data, its share shrinks instead of us guessing. Coffee, tea and alcohol are logged as context and never scored.</p>
         <ContributionStack rows={e.rows} />
       </div>
       <div className="card">
@@ -49,6 +49,14 @@ export function StatusExplained() {
   );
 }
 
+// The night ends on the stored date, so it starts the evening before: "Sat, Dec 5 to Sun, Dec 6".
+const nightOf = (d) => {
+  if (!d) return 'last night';
+  const end = new Date(d + 'T12:00');
+  const start = new Date(end.getTime() - 86400000);
+  return `${start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} to ${end.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`;
+};
+
 export function SleepDetail() {
   const { data: d } = useLoad('sleepDetail');
   const { data: t } = useLoad('getToday');
@@ -63,7 +71,7 @@ export function SleepDetail() {
         <Ring value={s?.score} size={120} stroke={12} color="var(--sleep)"><div className="num" style={{ fontSize: 34, fontWeight: 800 }}>{s ? Math.round(s.score) : '--'}</div></Ring>
         <div style={{ flex: 1 }}>
           <div className="num" style={{ fontSize: 22, fontWeight: 800 }}>{fmtH(s?.t)}</div>
-          <div className="small muted">last night · need {fmtH(d.need.N)}{d.need.learned ? ' (learned)' : ''}</div>
+          <div className="small muted">{nightOf(last?.date)} · need {fmtH(d.need.N)}{d.need.learned ? ' (learned)' : ''}</div>
           <div className="small" style={{ marginTop: 6 }}>7-day average {fmtH(d.avg7)}</div>
         </div>
       </div>
@@ -81,7 +89,7 @@ export function SleepDetail() {
       </div>
       {last?.deep != null && (
         <div className="card">
-          <h3>Last night's stages</h3>
+          <h3>Sleep stages · {nightOf(last?.date)}</h3>
           <div className="stackbar" style={{ marginTop: 10 }}>
             <i style={{ flexGrow: last.deep, background: 'var(--navy)' }} />
             <i style={{ flexGrow: last.rem, background: 'var(--violet)' }} />

@@ -19,7 +19,7 @@ export function getService(tzOffsetMin = 0) {
 export const PUBLIC_METHODS = new Set([
   'bootstrap', 'completeOnboarding', 'getToday', 'checkin', 'oneThingRespond', 'oneThingOutcome',
   'logMeal', 'deleteMeal', 'logWater', 'logCaffeine', 'logAlcohol', 'logSupplement', 'undoLast', 'logMenu', 'analyzeFood', 'searchFood',
-  'insights', 'trackers', 'activityDetail', 'care', 'markLabsSeen', 'sleepDetail', 'recoveryDetail', 'nutritionDay', 'genieChat', 'genieStream', 'genieAction', 'flagAnswer', 'getMemory', 'updateMemory',
+  'insights', 'trackers', 'progressView', 'activityDetail', 'care', 'markLabsSeen', 'sleepDetail', 'recoveryDetail', 'nutritionDay', 'genieChat', 'genieStream', 'genieAction', 'flagAnswer', 'getMemory', 'updateMemory',
   'progress', 'updateGoals', 'train', 'setTrainingGoal', 'logSet', 'logWorkout', 'deleteWorkout', 'overrideSession', 'logFitnessTest',
   'labs', 'readLabReport', 'confirmLabs', 'cycle', 'setCycle', 'logCycleDay', 'deleteCycleData',
   'profileHub', 'saveProfile', 'updateSetup', 'mealPlan', 'mealPlanAction', 'adjustMealPlan', 'rdRoster', 'rdMember', 'rdSave', 'rdNote', 'rdMessage', 'myDietitian', 'memberMessage', 'careTeam', 'careLookup', 'careConnect', 'careStop', 'careDecline', 'coachRoster', 'coachAthlete', 'coachSet', 'coachNote', 'coachAnnounce', 'employerDash', 'employerAnnounce', 'employerChallenge', 'providerRoster', 'providerPatient', 'providerAct', 'energyStress', 'deficit', 'setDeficitGoal', 'logWeight', 'devices', 'devicesCatalog', 'connectDevice', 'disconnectDevice', 'mobileHealthToken', 'wearableReport', 'exportData', 'deleteAccount', 'subscription', 'phoneEstimate', 'baseline',

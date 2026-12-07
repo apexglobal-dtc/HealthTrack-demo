@@ -8,7 +8,7 @@ import { ENGINE_VERSION, WEIGHTS, BANDS, checkinScore, sessionLoad, bandFor } fr
 import { PRO_ROLES, SHARE, roleByCode, cleanShare, defaultShare, SESSIONS, coachAlerts, suggestSession, sampleAthletes, employerProgram, providerAlerts, samplePatients } from '../engine/pro.js';
 import { predict, phaseOn, SYMPTOMS, FLOWS, cycleLengths } from '../engine/cycle.js';
 import { ACTIONS, LADDER, actionById, habitState, successRate, fill } from '../engine/onething.js';
-import { fitnessScore, hrZones, loadMetrics, deloadSignals, buildPlan, EXERCISES, e1rm, roundToPlates } from '../engine/fitness.js';
+import { crfPercentile, fitnessScore, hrZones, loadMetrics, deloadSignals, buildPlan, EXERCISES, e1rm, roundToPlates } from '../engine/fitness.js';
 import { MARKERS, markerByKey, parseLabText, foundationScore, SAMPLE_LAB_TEXT, markerStatus } from '../engine/foundation.js';
 import { FOODS, findFood, searchFoods, matchFood, mealTotals, nutrientsFor } from '../engine/foods.js';
 import { redFlag, SAFETY_RESPONSES, postCheck, buildPrompt, stubReply } from '../engine/genie.js';
@@ -288,18 +288,19 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const burned = showCal ? burnFor(data, c, t) : null;
     return {
       burned,
-      planCategories: planByCategory(facts), checkins: buildCheckins(facts, nowMin()), basedOn: addDays(t, -1),
+      planCategories: planByCategory(facts), basedOn: addDays(t, -1),
+      alerts: alertsFor(sa, c, td), checkins: logSlots(p, c, td),
       date: t, name: p.name, greeting: hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening',
       // The status shown is the one set at the latest alert; the rings below show today so far.
       status: sa.snap.WS, band: sa.snap.WS != null ? bandFor(sa.snap.WS) : null, bands: BANDS, eligible: sa.snap.WS != null, confidence: c.conf, reason: td.reason, vsAvg: td.avg7 != null && sa.snap.WS != null ? sa.snap.WS - td.avg7 : null,
       capped: sa.snap.capped, capReason: sa.snap.capReason, cap: sa.snap.cap,
-      statusUpdate: { at: sa.snap.label, moved: sa.snap.moved, next: sa.next?.label || null, live: sa.liveWS, alerts: sa.slots.map((x) => x.label) },
+      statusUpdate: { at: sa.snap.label, early: nowMin() < sa.slots[0].min, moved: sa.snap.moved, next: sa.next?.label || null, live: sa.liveWS, alerts: sa.slots.map((x) => x.label) },
       pillars: sa.live,
       nutritionParts: { fuel: c.nut?.fuel ?? null, hydration: c.nut?.hydration ?? null },
       context: (() => {
         const chips = [];
         try { const st = stressFor(data, wear, c, t); const w = stressWord(st, c.checkin); if (w) chips.push({ key: 'mind', text: `Stress: ${w}`, to: 'energy' }); } catch (e) { /* no stress reading yet */ }
-        if (c.cyc.enabled && c.cyc.pred) chips.push({ key: 'cycle', text: `Day ${c.cyc.pred.CD}, ${c.cyc.phase?.label === 'estimated' ? 'estimated ' : ''}${(c.cyc.phase?.phase || '').toLowerCase()}`, to: 'cycle' });
+        if (c.cyc.enabled && c.cyc.pred) chips.push({ key: 'cycle', text: `Day ${c.cyc.pred.CD}, ${c.cyc.phase?.label === 'estimated' ? 'estimated ' : ''}${(c.cyc.phase?.phase || '').toLowerCase()}`, to: 'cycle', day: `Day ${c.cyc.pred.CD}`, sub: `${c.cyc.phase?.label === 'estimated' ? 'Est. ' : ''}${(c.cyc.phase?.phase || '').toLowerCase()}` });
         if (data.labs.unseen) chips.push({ key: 'labs', text: 'New lab results', to: 'labs' });
         return chips;
       })(),
@@ -359,7 +360,8 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const slots = alertSlots(c);
     const nm = nowMin();
     const cur = [...slots].reverse().find((s) => s.min <= nm) || slots[0];
-    const next = slots.find((s) => s.min > nm) || null;
+    // Before the first alert, the morning status stands in for it, so the next one is noon.
+    const next = slots.find((s) => s.min > nm && s.id !== cur.id) || null;
     const days = (await store.get(u, 'days')) || {};
     const rec = (days[t] ||= {});
     const log = rec.statusLog || [];
@@ -377,6 +379,52 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       snap = fresh;
     }
     return { snap, cur, next, live, liveWS: c.fused.WS, slots };
+  }
+
+  // Alerts: the four times a day the status is recalculated, each with what moved it and one way to adjust.
+  function alertsFor(sa, c, td) {
+    const days = c.day.statusLog || [];
+    const nm = nowMin();
+    const low = Object.entries(sa.live).filter(([, v]) => v != null).sort((a, b) => a[1] - b[1])[0];
+    const TIP = {
+      sleep: 'Protect tonight: start winding down 30 minutes earlier.',
+      recovery: 'Keep training easy today and take a short breathing break.',
+      activity: 'A 15-minute walk after your next meal closes the gap.',
+      nutrition: 'Log your next meal and have a glass of water with it.',
+    };
+    return sa.slots.map((x) => {
+      const snap = x.id === sa.snap.slot ? sa.snap : (c.day.statusLog || []).find((y) => y.slot === x.id);
+      const state = x.id === sa.cur.id ? 'now' : x.min < nm ? 'past' : 'upcoming';
+      return {
+        id: x.id, label: x.label, state,
+        status: snap?.WS ?? null, band: snap?.band ?? null,
+        moved: state === 'upcoming' ? `Recalculates from everything you log before ${x.label}.` : snap?.moved || 'No update was made at this time.',
+        tip: state === 'now' && low ? TIP[low[0]] : null,
+      };
+    });
+  }
+  // Check-ins: the moments in the member's own day to log things. Logging only; meal ideas live in the Plan.
+  function logSlots(p, c, td) {
+    const mt = p.mealTimes || { breakfast: '07:30', lunch: '12:30', dinner: '19:00' };
+    const meals = c.day.meals || [];
+    const nm = nowMin();
+    const hasMeal = (name) => meals.some((m) => mealSlotOf(m) === name);
+    const water = (c.day.water || []).length;
+    const sess = td.session;
+    const trained = c.asm.workouts.some((w) => w.date === c.date);
+    const slots = [
+      { id: 'breakfast', label: 'Breakfast', min: clockToMin(mt.breakfast), kind: 'meal', done: hasMeal('Breakfast') },
+      { id: 'lunch', label: 'Lunch', min: clockToMin(mt.lunch), kind: 'meal', done: hasMeal('Lunch') },
+      { id: 'snack', label: 'Snack', min: 15 * 60 + 30, kind: 'meal', done: hasMeal('Snack'), optional: true },
+      { id: 'dinner', label: 'Dinner', min: clockToMin(mt.dinner), kind: 'meal', done: hasMeal('Dinner') },
+    ];
+    if (sess && !sess.rest) slots.push({ id: 'workout', label: sess.title, min: 18 * 60, kind: 'workout', done: trained || sess.exercises?.every((e) => e.done >= e.sets) });
+    slots.sort((a, b) => a.min - b.min);
+    return {
+      feel: { done: !!c.checkin, label: 'How you feel' },
+      water: { ml: c.fluid, target: c.wt, logs: water },
+      slots: slots.map((x) => ({ ...x, time: alertLabel(x.min), due: !x.done && x.min <= nm + 30 })),
+    };
   }
 
   function stressWord(st, checkin) {
@@ -426,7 +474,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       card('activity', c.activity ? Math.round(c.activity.score) : null, actS, {
         source: c.hasWearable || Object.keys(c.asm.stepsByDate).length ? 'Synced' : 'Entered by you',
         sentence: c.activity ? `${c.activity.mvpa7} of 150 active minutes this week` : 'Building. Steps and workouts fill this in.',
-        weight: wNow ? { trendKg: wNow.trend, change28: w28 ? round(wNow.trend - w28.trend, 1) : null, last: lastWeigh?.date, units: p.units || 'metric' } : null,
+        weight: wNow ? { trendKg: round(wNow.trend, 1), change28: w28 ? round(wNow.trend - w28.trend, 1) : null, last: lastWeigh?.date, units: p.units || 'metric' } : null,
         to: 'activity', action: !lastWeigh || daysBetween(lastWeigh.date, t) > 6 ? { label: 'Log weight', sheet: 'weight' } : null,
       }),
       // Nutrition fills through the day, so it shows "So far" instead of a band, and no trend against full days.
@@ -451,6 +499,86 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     return { scored, context, add, status: c.fused.WS };
   }
 
+  // ---------------- Progress tab: trends, comparisons and a forecast ----------------
+  // Different from a tracker's own screen: weekly or monthly averages against the previous period, your own
+  // normal (60 days) and, where good reference data exists, typical ranges for your age and sex.
+  function linFit(ys) {
+    const pts = ys.map((y, i) => [i, y]).filter(([, y]) => y != null);
+    if (pts.length < 5) return null;
+    const n = pts.length, mx = mean(pts.map((p) => p[0])), my = mean(pts.map((p) => p[1]));
+    const sxx = sum(pts.map(([x]) => (x - mx) ** 2)) || 1;
+    const slope = sum(pts.map(([x, y]) => (x - mx) * (y - my))) / sxx;
+    const resid = Math.sqrt(mean(pts.map(([x, y]) => (y - (my + slope * (x - mx))) ** 2)));
+    return { slope, at: (x) => my + slope * (x - mx), resid, n };
+  }
+  async function progressView(u, { period = 'week' } = {}) {
+    const { data, wear } = await ctx(u);
+    const t = today();
+    const p = data.profile;
+    const N = period === 'month' ? 30 : 7;
+    const age = ageFrom(p.dob, t);
+    const sex = p.sex;
+    const span = Math.max(2 * N, 60);
+    const cores = [];
+    for (let i = span - 1; i >= 0; i--) cores.push(computeCore(data, wear, addDays(t, -i)));
+    const cur = cores.slice(-N), prev = cores.slice(-2 * N, -N), base = cores.slice(0, -N);
+    const avg = (arr, fn) => { const v = arr.map(fn).filter((x) => x != null && Number.isFinite(x)); return v.length ? mean(v) : null; };
+    const night = (c) => c.night;
+    const r1 = (v, d = 0) => (v == null ? null : round(v, d));
+    const trend = (a, b, tol) => trendWord(a, b, tol);
+    const row = (key, fn, tol) => {
+      const series = cur.map((c) => { const v = fn(c); return v == null ? null : Math.round(v); });
+      const a = avg(cur, fn), b = avg(prev, fn), n = avg(base, fn);
+      return { key, series, avg: r1(a), prevAvg: r1(b), normal: r1(n), vsPrev: trend(a, b, 3), vsNormal: trend(a, n, 3) };
+    };
+    const steps = (c) => c.asm.stepsByDate[c.date] ?? null;
+    const metrics = {
+      sleep: { label: 'Sleep a night', unit: 'h', now: r1(avg(cur, (c) => night(c)?.tstH), 1), normal: r1(avg(base, (c) => night(c)?.tstH), 1),
+        typical: age >= 65 ? '7 to 8 h at 65 and over' : age < 18 ? '8 to 10 h for teens' : '7 to 9 h for adults', ref: 'National Sleep Foundation and AASM' },
+      recovery: { label: 'Resting heart rate', unit: 'bpm', now: r1(avg(cur, (c) => night(c)?.rhr)), normal: r1(avg(base, (c) => night(c)?.rhr)),
+        typical: '60 to 100 bpm for adults; fitter people often sit lower', ref: 'American Heart Association',
+        extra: { label: 'HRV', unit: 'ms', now: r1(avg(cur, (c) => night(c)?.hrv)), normal: r1(avg(base, (c) => night(c)?.hrv)), typical: 'No reliable range by age and sex for wearables, so we compare with your own normal only' } },
+      activity: { label: 'Steps a day', unit: '', now: r1(avg(cur, steps)), normal: r1(avg(base, steps)),
+        typical: age >= 60 ? '6,000 to 8,000 a day at 60 and over' : '8,000 to 10,000 a day under 60', ref: 'Paluch et al., Lancet Public Health 2022',
+        extra: { label: 'Active minutes a week', unit: 'min', now: cur[cur.length - 1].activity?.mvpa7 ?? null, typical: '150 or more (WHO)' } },
+      nutrition: { label: 'Protein a day', unit: 'g', now: r1(avg(cur.slice(0, -1), (c) => (c.day.meals || []).length ? sum(c.day.meals.map((m) => m.protein || 0)) : null)), normal: r1(avg(base, (c) => (c.day.meals || []).length ? sum(c.day.meals.map((m) => m.protein || 0)) : null)),
+        typical: `${Math.round(0.8 * (p.weightKg || 70))} g minimum for your weight (0.8 g per kg)`, ref: 'US Dietary Reference Intakes',
+        extra: { label: 'Water a day', unit: 'L', now: r1(avg(cur.slice(0, -1), (c) => (c.day.water || []).length ? c.fluid / 1000 : null), 1), typical: `${round(cores[cores.length - 1].wt / 1000, 1)} L target for you` } },
+    };
+    const vo2 = avg(cores.slice(-30), (c) => night(c)?.vo2max);
+    if (vo2) metrics.activity.fitness = { vo2: round(vo2, 1), percentile: crfPercentile(vo2, age, sex), typical: `Compared with ${sex === 'male' ? 'men' : sex === 'female' ? 'women' : 'people'} your age (FRIEND registry)` };
+    const trackers = [
+      { ...row('sleep', (c) => c.sleep?.score), metric: metrics.sleep },
+      { ...row('recovery', (c) => c.recovery?.score), metric: metrics.recovery },
+      { ...row('activity', (c) => c.activity?.score), metric: metrics.activity },
+      { ...row('nutrition', (c) => c.nut?.score), metric: metrics.nutrition },
+    ];
+    const status = row('status', (c) => c.fused.WS);
+    // Forecast: a straight line through the last 30 days, with a range from how much days usually vary.
+    const last30 = cores.slice(-30);
+    const fs = linFit(last30.map((c) => c.fused.WS));
+    const fr = linFit(last30.map((c) => night(c)?.rhr ?? null));
+    const wl = trendWeights(p.weightLog || []).filter((x) => x.date >= addDays(t, -42));
+    const fw = wl.length >= 5 ? (() => { const a = wl[0], b = wl[wl.length - 1]; const days = Math.max(1, daysBetween(a.date, b.date)); return { now: round(b.trend, 1), next: round(b.trend + ((b.trend - a.trend) / days) * 30, 1) }; })() : null;
+    const clamp100 = (v) => Math.max(0, Math.min(100, v));
+    const forecast = {
+      status: fs ? { now: Math.round(fs.at(29)), next: Math.round(clamp100(fs.at(44))), low: Math.round(clamp100(fs.at(44) - fs.resid)), high: Math.round(clamp100(fs.at(44) + fs.resid)), dir: fs.slope > 0.05 ? 'up' : fs.slope < -0.05 ? 'down' : 'steady' } : null,
+      rhr: fr ? { now: round(fr.at(29)), next: round(fr.at(59)) } : null,
+      weight: fw, units: p.units || 'metric',
+    };
+    const st = cur.map((c) => { try { return stressFor(data, wear, c, c.date).day; } catch (e) { return null; } });
+    const stressAvg = mean(st.filter((x) => x != null));
+    return {
+      period, days: N, age, sex, status, trackers, forecast,
+      mind: { avg: Number.isFinite(stressAvg) ? Math.round(stressAvg) : null, word: Number.isFinite(stressAvg) ? stressBand(stressAvg)?.name : null, highDays: st.filter((x) => x != null && x > 75).length },
+      cycle: data.cycle.enabled ? { lengths: cycleLengths(data.cycle.periods || []).filter((x) => x.valid).map((x) => x.len).slice(-3) } : null,
+      notes: {
+        ethnicity: 'We do not adjust for ethnicity yet: the reference data for these measures is not reliable enough across groups.',
+        forecast: 'A forecast is an estimate from your last 30 days if nothing changes. It is not a prediction of your health or medical advice.',
+      },
+    };
+  }
+
   // ---------------- Activity & Fitness area screen ----------------
   async function activityDetail(u) {
     const { data, wear } = await ctx(u);
@@ -468,7 +596,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       score: c.activity ? Math.round(c.activity.score) : null, band: c.activity ? bandFor(c.activity.score).name : null,
       steps: c.activity?.steps ?? null, stepTarget: c.activity?.target || 8000, mvpa7: c.activity?.mvpa7 ?? 0, strength: c.activity?.strengthSessions ?? 0,
       steps14, fitness: fit ? { FS: fit.FS, confidence: fit.confidence } : null,
-      weight: { log: recent, trendKg: wNow?.trend ?? null, change28: wNow && w28 ? round(wNow.trend - w28.trend, 1) : null, goal: p.weightGoal || 'maintain', units: p.units || 'metric', logged: wl.length > 0 },
+      weight: { log: recent, trendKg: wNow ? round(wNow.trend, 1) : null, change28: wNow && w28 ? round(wNow.trend - w28.trend, 1) : null, goal: p.weightGoal || 'maintain', units: p.units || 'metric', logged: wl.length > 0 },
       targetsNote: p.targetsNote && p.targetsNote.date >= addDays(t, -1) ? p.targetsNote : null,
       entitlements: entitlements(p),
     };
@@ -530,7 +658,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       const wNow = wl.length ? wl[wl.length - 1] : null;
       weight = {
         goal: p.weightGoal || 'maintain', enabled: !!d.enabled, hidden: !!d.hidden, paused: !!d.paused,
-        trendKg: wNow?.trend ?? null, change28: d.v2?.change28 ?? null, targetKg: p.targetWeightKg || null,
+        trendKg: wNow ? round(wNow.trend, 1) : null, change28: d.v2?.change28 ?? null, targetKg: p.targetWeightKg || null,
         target: d.eff?.target ?? null, daily: d.eff?.daily ?? null, maintenance: d.v2?.maintenance ?? null, learned: !!d.v2?.learned,
         left: d.today?.left ?? null, trend: (d.v2?.trend || []).map((x) => ({ date: x.date, kg: x.kg, trend: x.trend })), units: p.units || 'metric',
       };
@@ -547,7 +675,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     try { const r = await myDietitian(u); rd = r?.dietitian ? { name: r.dietitian.name, nextVisit: r.nextVisit || null } : null; } catch (e) { rd = null; }
     const labsDoc = (await store.get(u, 'labs')) || {};
     return {
-      foundation: { score: fs.score, testDate: fs.testDate, markers: fs.panelCoverage, worth: (fs.rows || []).filter((r) => r.status === 'Worth a look').length, top: (fs.rows || []).slice(0, 3).map((r) => ({ key: r.key, name: r.name, status: r.status })), isNew: !!labsDoc.unseen },
+      foundation: { score: fs.score, testDate: fs.testDate, markers: fs.panelCoverage, worth: (fs.rows || []).filter((r) => r.status === 'Worth a look').length, top: (fs.rows || []).map((r) => ({ key: r.key, name: r.name, status: r.status })), isNew: !!labsDoc.unseen },
       checkupList: MARKERS.map((m) => m.name),
       longView, weight, vitals, dietitian: rd, entitlements: ent, hasWearable: c.hasWearable,
     };
@@ -1929,12 +2057,14 @@ Request: ${req}`;
   return {
     bootstrap, completeOnboarding, seedDemoPersona, getToday, checkin, oneThingRespond, oneThingOutcome,
     logMeal, deleteMeal, logWater, logCaffeine, logAlcohol, logSupplement, undoLast, logMenu, analyzeFood, searchFood,
-    insights, trackers, activityDetail, care, markLabsSeen, sleepDetail, recoveryDetail, nutritionDay, genieChat, genieStream, genieAction, flagAnswer, getMemory, updateMemory, geniePacket,
+    insights, trackers, progressView, activityDetail, care, markLabsSeen, sleepDetail, recoveryDetail, nutritionDay, genieChat, genieStream, genieAction, flagAnswer, getMemory, updateMemory, geniePacket,
     progress, updateGoals, train, setTrainingGoal, logSet, logWorkout, deleteWorkout, overrideSession, logFitnessTest,
     labs, readLabReport, confirmLabs, cycle, setCycle, logCycleDay, deleteCycleData,
     profileHub, saveProfile, updateSetup, mealPlan, mealPlanAction, adjustMealPlan, rdRoster, rdMember, rdSave, rdNote, rdMessage, myDietitian, memberMessage, careTeam, careLookup, careConnect, careStop, careDecline, coachRoster, coachAthlete, coachSet, coachNote, coachAnnounce, employerDash, employerAnnounce, employerChallenge, providerRoster, providerPatient, providerAct, energyStress, deficit, setDeficitGoal, logWeight, devices, devicesCatalog, connectDevice, disconnectDevice, mobileHealthToken, wearableReport, exportData, deleteAccount, subscription, phoneEstimate, baseline,
   };
 }
+
+function mealSlotOf(m) { const n = String(m.name || '').toLowerCase(); for (const s of ['breakfast', 'lunch', 'dinner', 'snack']) if (n.includes(s)) return s[0].toUpperCase() + s.slice(1); const x = m.minute ?? 0; return x < 630 ? 'Breakfast' : x < 900 ? 'Lunch' : x < 1050 ? 'Snack' : 'Dinner'; }
 
 function alertLabel(m) { const h = Math.floor(m / 60) % 24; const mm = Math.round(m % 60); return `${h % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`; }
 

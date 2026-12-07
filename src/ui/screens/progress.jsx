@@ -1,42 +1,62 @@
 import React, { useEffect, useState } from 'react';
-import { useApp, useLoad, Icon, Btn, Back, Loading, ErrorBox, PILLAR, bandColor } from '../kit.jsx';
-import { Ring, CountUp, Spark } from '../viz.jsx';
+import { useApp, useLoad, Icon, Btn, Back, Loading, ErrorBox, PILLAR, bandColor, Seg } from '../kit.jsx';
+import { Ring, CountUp, Spark, BandSpark } from '../viz.jsx';
 
-// ---------------- Progress tab: the Trackers board ----------------
-// Six area cards in two groups: "Scores your day" (the four pillars) and "Context" (Mind, Cycle).
-// Every card: icon, short name and source; one number with its band word (or one word); one sentence
-// against your own normal; one visual; at most one action.
+// ---------------- Progress tab: trends, comparisons and a forecast ----------------
+// A tracker's own screen (tap a ring on Today) explains today. Progress looks back and ahead: weekly or
+// monthly averages against last period, your own normal and typical ranges for your age and sex.
 export function Progress() {
-  const { go, ent, openSheet } = useApp();
-  const { data: d, error } = useLoad('trackers');
+  const { go, ent } = useApp();
+  const [period, setPeriod] = useState(() => { try { return localStorage.getItem('ht.progressPeriod') || 'week'; } catch (e) { return 'week'; } });
+  const { data: d, error } = useLoad('progressView', { period });
   const { data: p } = useLoad('progress');
-  if (error) return <ErrorBox error={error} />;
-  if (!d) return <Loading />;
-  const run = (a) => (a.sheet ? openSheet(a.sheet) : go(a.to));
+  const pick = (v) => { setPeriod(v); try { localStorage.setItem('ht.progressPeriod', v); } catch (e) { /* remembered for this visit only */ } };
+  const word = period === 'month' ? 'month' : 'week';
   return (
     <div className="stack">
-      <div className="rise"><div className="eyebrow">Progress</div><h1 className="page">What changed</h1></div>
-      <div className="xs muted" style={{ fontWeight: 700, padding: '0 4px' }}>Scores your day</div>
-      <div className="col" style={{ gap: 10 }}>
-        {d.scored.map((c, i) => <AreaCard key={c.key} c={c} i={i} onOpen={() => go(c.to)} onAction={c.action ? () => run(c.action) : null} />)}
-      </div>
-      <div className="xs muted" style={{ fontWeight: 700, padding: '6px 4px 0' }}>Context</div>
-      <div className="col" style={{ gap: 10 }}>
-        {d.context.map((c, i) => <AreaCard key={c.key} c={c} i={i + 4} onOpen={() => go(c.to)} />)}
-        {d.add.map((a) => (
-          <button key={a.key} className="card flat row" style={{ textAlign: 'left' }} onClick={() => go(a.to)}>
-            <span className="ico" style={{ background: PILLAR[a.key].tint, color: PILLAR[a.key].color }}><Icon name="plus" /></span>
-            <b className="small" style={{ flex: 1 }}>{a.label}</b><Icon name="chev" />
-          </button>
-        ))}
-      </div>
+      <div className="rise"><div className="eyebrow">Progress</div><h1 className="page">Your trends</h1></div>
+      <Seg value={period} onChange={pick} options={[['week', 'This week'], ['month', 'This month']]} />
+      {error ? <ErrorBox error={error} /> : !d || d.period !== period ? <Loading /> : (
+        <>
+          <div className="card rise">
+            <div className="row between"><b>Wellness Status</b><span className={`chip ${d.status.vsPrev === 'Lower' ? 'amber' : d.status.vsPrev === 'Higher' ? 'green' : 'teal'}`} style={{ fontSize: 11, padding: '2px 8px' }}>{d.status.vsPrev} than last {word}</span></div>
+            <div className="row" style={{ alignItems: 'baseline', gap: 8, marginTop: 4 }}><b className="num" style={{ fontSize: 34 }}><CountUp to={d.status.avg ?? 0} /></b><span className="small muted">average · last {word} {d.status.prevAvg ?? '--'} · your normal {d.status.normal ?? '--'}</span></div>
+            <BandSpark points={d.status.series.map((v) => ({ v }))} band={[65, 79]} color="var(--violet)" height={80} />
+            <div className="xs muted">The shaded band is Steady (65 to 79).</div>
+          </div>
+
+          {d.forecast.status && <ForecastCard f={d.forecast} note={d.notes.forecast} />}
+
+          <div className="xs muted" style={{ fontWeight: 700, padding: '4px 4px 0' }}>Your trackers, this {word}</div>
+          {d.trackers.map((x, i) => <TrackerTrend key={x.key} x={x} i={i} word={word} onOpen={() => go(PILLAR[x.key].to)} />)}
+
+          <div className="xs muted" style={{ fontWeight: 700, padding: '4px 4px 0' }}>Context</div>
+          <div className="grid2">
+            <button className="tile" onClick={() => go('energy')}>
+              <span className="ico" style={{ background: PILLAR.mind.tint, color: PILLAR.mind.color, width: 34, height: 34 }}><Icon name="cloud" size={18} /></span>
+              <span className="xs muted">Stress this {word}</span>
+              <b>{d.mind.word || 'Building'}</b>
+              <span className="xs muted">{d.mind.highDays ? `${d.mind.highDays} high day${d.mind.highDays > 1 ? 's' : ''}` : 'No high days'}</span>
+            </button>
+            {d.cycle ? (
+              <button className="tile" onClick={() => go('cycle')}>
+                <span className="ico" style={{ background: PILLAR.cycle.tint, color: PILLAR.cycle.color, width: 34, height: 34 }}><Icon name="dial" size={18} /></span>
+                <span className="xs muted">Recent cycles</span>
+                <b>{d.cycle.lengths.length ? `${d.cycle.lengths.join(', ')} days` : 'Building'}</b>
+              </button>
+            ) : <div />}
+          </div>
+          <p className="xs muted" style={{ margin: 0 }}>Typical ranges use your age ({d.age}) and sex. {d.notes.ethnicity}</p>
+        </>
+      )}
+
       {p && (
         <button className="card tap row rise" style={{ textAlign: 'left', gap: 16 }} onClick={() => go('momentum')}>
           <Ring value={p.momentum} size={72} stroke={8}><b className="num" style={{ fontSize: 20 }}>{p.momentum}</b></Ring>
           <div style={{ flex: 1 }}>
-            <div className="xs muted">Momentum and habits</div>
+            <div className="xs muted">Momentum and habit ladder</div>
             <b>{p.momentum >= 80 ? 'Strong and steady' : p.momentum >= 60 ? 'Building' : 'Getting going'}</b>
-            <div className="xs muted" style={{ marginTop: 4 }}>{p.rate7}% of One Things done this week{p.focus ? ` · focus: ${p.focus.title}` : ''}</div>
+            <div className="xs muted" style={{ marginTop: 4 }}>{p.rate7}% of One Things done this week · {p.graduatedN} habit{p.graduatedN === 1 ? '' : 's'} graduated</div>
           </div>
           <Icon name="chev" />
         </button>
@@ -50,36 +70,46 @@ export function Progress() {
   );
 }
 
-function AreaCard({ c, i, onOpen, onAction }) {
-  const A = PILLAR[c.key];
-  const vals = (c.series || []).filter((v) => v != null);
-  const imperial = c.weight?.units === 'imperial';
-  const kg = (v) => (imperial ? `${Math.round(v * 2.2046)} lb` : `${Math.round(v * 10) / 10} kg`);
+function TrackerTrend({ x, i, word, onOpen }) {
+  const A = PILLAR[x.key];
+  const m = x.metric;
+  const fmt = (v, unit) => (v == null ? '--' : `${unit === '' ? Math.round(v).toLocaleString() : v}${unit && unit !== '' ? ' ' + unit : ''}`);
+  const chip = x.vsPrev === 'Higher' ? 'green' : x.vsPrev === 'Lower' ? 'amber' : 'teal';
   return (
-    <div className="card rise" style={{ animationDelay: `${0.04 * i}s`, padding: 14 }}>
-      <button className="row" style={{ width: '100%', textAlign: 'left', gap: 12, alignItems: 'flex-start' }} onClick={onOpen} aria-label={`Open ${A.full}`}>
-        <span className="ico" style={{ background: A.tint, color: A.color, width: 36, height: 36, flex: 'none' }}><Icon name={A.icon} size={19} /></span>
+    <div className="card rise" style={{ animationDelay: `${0.05 * i}s`, padding: 14 }}>
+      <div className="row" style={{ gap: 10 }}>
+        <span className="ico" style={{ background: A.tint, color: A.color, width: 34, height: 34 }}><Icon name={A.icon} size={18} /></span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="row between"><b className="small">{A.name}</b><span className="badge">{c.source}</span></div>
-          <div className="row" style={{ alignItems: 'baseline', gap: 8, marginTop: 2 }}>
-            {c.word != null ? <b style={{ fontSize: 22, color: A.color }}>{c.word}</b> : <>
-              <b className="num" style={{ fontSize: 26 }}>{c.score ?? '--'}</b>
-              <span className="small" style={{ fontWeight: 700, color: bandColor(c.band) }}>{c.band || 'Building'}</span>
-              {c.trend && <span className="xs muted">· {c.trend}</span>}
-            </>}
-          </div>
-          <div className="xs muted">{c.sentence}</div>
-          {c.weight && <div className="xs" style={{ marginTop: 4 }}><Icon name="scale" size={12} /> Weight trend {kg(c.weight.trendKg)}{c.weight.change28 != null ? `, ${c.weight.change28 <= 0 ? '−' : '+'}${imperial ? Math.round(Math.abs(c.weight.change28) * 2.2046 * 10) / 10 + ' lb' : Math.abs(c.weight.change28) + ' kg'} in 4 weeks` : ''}</div>}
+          <div className="row between"><b className="small">{A.full}</b>{x.vsPrev && <span className={`chip ${chip}`} style={{ fontSize: 11, padding: '2px 8px' }}>{x.vsPrev} than last {word}</span>}</div>
+          <div className="xs muted">Average {x.avg ?? '--'} · last {word} {x.prevAvg ?? '--'} · your normal {x.normal ?? '--'}</div>
         </div>
-        <div style={{ flex: 'none', alignSelf: 'center' }}>
-          {c.key === 'nutrition' && c.water ? (
-            <div className="vessel" title="Water today" style={{ width: 26, height: 40, borderRadius: 8, border: '2px solid var(--blue)', position: 'relative', overflow: 'hidden' }}>
-              <i style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: `${Math.min(100, (c.water.ml / c.water.target) * 100)}%`, background: 'var(--blue)', opacity: 0.7 }} />
-            </div>
-          ) : vals.length > 1 ? <Spark values={c.series} color={A.color} w={70} h={30} /> : null}
-        </div>
-      </button>
-      {onAction && <button className="link xs" style={{ marginTop: 8, marginLeft: 48 }} onClick={onAction}>{c.action.label}</button>}
+      </div>
+      <Spark values={x.series} color={A.color} w={320} h={46} />
+      <div className="compare">
+        <div><span className="xs muted">{m.label}</span><b className="small num">{fmt(m.now, m.unit)}</b></div>
+        <div><span className="xs muted">Your normal</span><b className="small num">{fmt(m.normal, m.unit)}</b></div>
+        <div><span className="xs muted">Typical</span><b className="xs">{m.typical}</b></div>
+      </div>
+      {m.extra && <div className="xs muted" style={{ marginTop: 6 }}>{m.extra.label}: <b style={{ color: 'var(--text)' }}>{fmt(m.extra.now, m.extra.unit)}</b>{m.extra.normal != null ? ` (your normal ${fmt(m.extra.normal, m.extra.unit)})` : ''} · {m.extra.typical}</div>}
+      {m.fitness && <div className="xs" style={{ marginTop: 6 }}>VO2max {m.fitness.vo2}: fitter than about <b>{m.fitness.percentile}%</b> of {m.fitness.typical.replace('Compared with ', '').replace(' (FRIEND registry)', '')}.</div>}
+      <div className="row between" style={{ marginTop: 8 }}><span className="xs faint">{m.ref ? `Typical range: ${m.ref}` : ''}</span><button className="link xs" onClick={onOpen}>Today's detail</button></div>
+    </div>
+  );
+}
+
+function ForecastCard({ f, note }) {
+  const s = f.status;
+  const imperial = f.units === 'imperial';
+  const kg = (v) => (imperial ? `${Math.round(v * 2.2046)} lb` : `${v} kg`);
+  return (
+    <div className="card rise forecast">
+      <div className="row between"><b>Next 30 days, if nothing changes</b><span className="chip" style={{ fontSize: 10, padding: '1px 7px' }}>Forecast</span></div>
+      <div className="row" style={{ gap: 14, marginTop: 8, flexWrap: 'wrap' }}>
+        <div><div className="xs muted">Wellness Status</div><b className="num" style={{ fontSize: 22 }}>{s.low}–{s.high}</b><div className="xs muted">{s.dir === 'up' ? 'Trending up' : s.dir === 'down' ? 'Trending down' : 'Holding steady'} from {s.now}</div></div>
+        {f.rhr && <div><div className="xs muted">Resting HR</div><b className="num" style={{ fontSize: 22 }}>{f.rhr.next}</b><div className="xs muted">bpm, from {f.rhr.now}</div></div>}
+        {f.weight && <div><div className="xs muted">Weight trend</div><b className="num" style={{ fontSize: 22 }}>{kg(f.weight.next)}</b><div className="xs muted">from {kg(f.weight.now)}</div></div>}
+      </div>
+      <p className="xs muted" style={{ marginBottom: 0 }}>{note}</p>
     </div>
   );
 }
@@ -94,7 +124,7 @@ export function Momentum() {
   return (
     <div className="stack">
       <Back to="progress" label="Progress" />
-      <div className="rise"><div className="eyebrow">Momentum and habits</div><h1 className="page">Small steps, adding up</h1></div>
+      <div className="rise"><div className="eyebrow">Momentum and habit ladder</div><h1 className="page">Small steps, adding up</h1></div>
 
       <button className="card tap row rise" style={{ textAlign: 'left', gap: 16 }} onClick={() => go('review')}>
         <Ring value={p.momentum} size={96} stroke={10}><b className="num" style={{ fontSize: 26 }}><CountUp to={p.momentum} /></b></Ring>
@@ -110,7 +140,7 @@ export function Momentum() {
         <div className="card rise" style={{ animationDelay: '.05s' }}>
           <div className="row between"><b>Focus habit</b><span className="chip violet" style={{ fontSize: 12 }}>Done {p.focus.doneRecent} of last {p.focus.span} days</span></div>
           <h3 style={{ margin: '8px 0 4px' }}>{p.focus.title}</h3>
-          <div className="xs muted">Week {p.focus.week} · done {p.focus.doneThisWeek} of 7 this week. Doing it on 5 of 7 days for 2 weeks in a row graduates it to "Keep doing".</div>
+          <div className="xs muted">Week {p.focus.week} · done {p.focus.doneThisWeek} of 7 this week. Doing it on 5 of 7 days for 3 weeks in a row graduates it: you move up the habit ladder.</div>
           <div className="col" style={{ marginTop: 12, gap: 8 }}>
             {p.focus.weeks.map((w, i) => (
               <div key={i} className="streak">{w.map((d) => <i key={d.date} className={d.outcome || 'missed'} title={`${d.date}: ${d.outcome || 'no entry'}`}>{d.outcome === 'done' ? '✓' : ''}</i>)}</div>

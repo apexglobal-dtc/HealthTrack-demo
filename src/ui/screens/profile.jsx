@@ -330,15 +330,18 @@ export function About() {
 
 // One name per idea (naming recommendation, 6 Dec): the locked words, and the ones we retired.
 const GLOSSARY = [
-  ['Wellness Status', 'Your daily score from 0 to 100, from four pillars. It updates at 6 AM, 12 PM, 5 PM and 9 PM.', 'Health score, daily score'],
-  ['Pillars', 'The four things that score your day, always in this order: Sleep, Recovery, Activity, Nutrition.', 'Signals, trackers'],
+  ['Wellness Status', 'Your daily score from 0 to 100, from four trackers. It updates at 6 AM, 12 PM, 5 PM and 9 PM.', 'Health score, daily score'],
+  ['Trackers', 'The four things that score your day, always in this order: Sleep, Recovery, Activity, Nutrition. Shown as rings on Today.', 'Pillars, signals'],
+  ['One Thing', 'One small action a day, picked from your goals and what your trackers show. Do it most days for 3 weeks and it becomes a habit: you move up the habit ladder.', 'Daily tip'],
+  ['Alerts', 'The 4 times a day your status is recalculated (6 AM, 12 PM, 5 PM, 9 PM), with what moved it.', 'Check-ins (for alerts)'],
+  ['Check-ins', 'The moments in your day to log meals, water, workouts and how you feel. Logging only.', ''],
   ['Areas', 'Where every metric lives: Sleep & Rest, Recovery & Restoration, Activity & Fitness, Nutrition & Hydration, Mind & Stress, Cycle tracking, Functional Metabolism.', 'Female Cycle, Labs & Metabolism'],
-  ['Nutrition', 'Fuel (food: energy range, protein, fibre) plus Hydration (water). Only water scores; coffee, tea and alcohol are logged as context.', 'Fuel or Food as a pillar, Water as a pillar'],
+  ['Nutrition', 'Fuel (food: energy range, protein, fibre) plus Hydration (water). Only water scores; coffee, tea and alcohol are logged as context.', 'Fuel or Food as a tracker, Water as a tracker'],
   ['Biomarker Foundation', 'The score from your lab reports, in Care. "Foundation" on small chips.', 'Longevity Foundation'],
   ['Long view', 'Resting heart rate, HRV and VO2max over months, against your own normal. In Care, under Longevity.', 'Stats'],
   ['Vitals', 'Blood pressure and blood glucose from a cuff or sensor, as trends against your own normal. In Care.', 'Stats'],
   ['Readiness', 'A word on your workout card: Push, As planned, Lighter or Rest.', 'A Readiness number on Today'],
-  ['Fitness Score', 'Your weekly training capacity, in Train.', 'Fitness as a pillar'],
+  ['Fitness Score', 'Your weekly training capacity, in Train.', 'Fitness as a tracker'],
   ['Stress', 'At rest, Low, Medium or High, twice a day. Context, never scored twice.', 'Mind score'],
   ['Energy', 'The gauge that rises with sleep and drains with stress and effort through the day. It starts from your check-in answer.', 'Charge, Body Battery'],
   ['How you feel', 'What you log in check-ins and Cycle tracking.', 'Symptoms, diagnosis'],
@@ -358,7 +361,7 @@ export function Glossary() {
             <div key={term} className="item" style={{ alignItems: 'flex-start', display: 'block' }}>
               <b className="small">{term}</b>
               <div className="small">{use}</div>
-              <div className="xs faint">We no longer say: {retired}</div>
+              {retired && <div className="xs faint">We no longer say: {retired}</div>}
             </div>
           ))}
         </div>
