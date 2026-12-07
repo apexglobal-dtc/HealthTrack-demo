@@ -59,9 +59,11 @@ function lutealOn(periods, date) {
   return cd >= 16;
 }
 
-export function simulateRange({ seed, device, from, to, periods = null }) {
+export function simulateRange({ seed, device, from, to, periods = null, wakeMin = null }) {
   const dev = deviceById(device) || deviceById('oura');
   const t = personal(seed);
+  // A known usual wake time (the demo member) anchors bedtime so a typical weekday ends near it.
+  if (wakeMin != null) t.bed = wakeMin - (t.sleep / 0.88) * 60 + 1440 + 20; // +20: short nights pull the average earlier
   const nights = [], steps = [], workouts = [], daytime = [];
   let ar = 0;
   for (let d = from; d <= to; d = addDays(d, 1)) {

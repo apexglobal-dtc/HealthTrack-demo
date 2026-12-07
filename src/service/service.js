@@ -63,7 +63,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     if (cache.get(u)?.key === key) return cache.get(u).wear;
     const per = {};
     for (const d of (data.devices || []).filter((x) => x.connected && !deviceById(x.id)?.vitals)) {
-      per[d.id] = await wearables.fetch({ userId: u, seed: data.profile.seed, device: d.id, provider: d.provider || 'simulated', externalId: data.profile.wearableIds?.[d.provider] || null, phoneSource: d.phoneSource || null, from: addDays(t, -75), to: t, periods: data.profile.simPeriods || null });
+      per[d.id] = await wearables.fetch({ userId: u, seed: data.profile.seed, device: d.id, provider: d.provider || 'simulated', externalId: data.profile.wearableIds?.[d.provider] || null, phoneSource: d.phoneSource || null, from: addDays(t, -75), to: t, periods: data.profile.simPeriods || null, wakeMin: data.profile.demo ? data.profile.usualWakeMin : null });
     }
     const wear = mergeSources(per, data.devices, data.profile.sourceOverrides || {});
     wear.perDevice = per; // kept for the data report (what each device actually sends)
@@ -158,8 +158,8 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const periods = simulatedPeriods(seed, t, 5);
     const profile = {
       name: 'Maya', dob: '1992-03-08', sex: 'female', heightCm: 167, weightKg: 63, units: 'metric', goals: ['Sleep better', 'More energy', 'Build strength'],
-      struggles: ['I drink coffee late in the day', 'I sleep at odd times after shifts'], usualBedMin: 23 * 60, usualWakeMin: 7 * 60, sleepNeedH: 7.75,
-      shiftWork: false, pregnant: false, activityLevel: 'moderate', workoutsPerWeek: 3, usualMeals: 3, mealTimes: { breakfast: '07:30', lunch: '12:30', dinner: '19:00' },
+      struggles: ['I drink coffee late in the day', 'I sleep at odd times after shifts'], usualBedMin: 22 * 60 + 30, usualWakeMin: 6 * 60 + 15, sleepNeedH: 7.75,
+      shiftWork: false, pregnant: false, activityLevel: 'moderate', workoutsPerWeek: 3, usualMeals: 3, mealTimes: { breakfast: '07:00', lunch: '12:30', dinner: '19:00' },
       allergies: ['Peanuts'], diet: 'none', edFlag: false, edScreenPassed: true, consents: { sleep: true, heart: true, activity: true, nutrition: true }, seed, createdAt: addDays(t, -60),
       subscription: { plan: 'trial', billing: 'yearly', trialStart: addDays(t, -9), trialEnd: addDays(t, 21) }, theme: 'system', weightGoal: 'maintain', simPeriods: periods, demo: true,
     };
@@ -187,7 +187,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       const d = addDays(t, -i);
       const r = rnd(d);
       const day = { meals: [], water: [], caffeine: [] };
-      day.checkin = { energy: 2 + Math.round(r * 3), soreness: 1 + Math.round(rnd(d + 's') * 3), stress: 2 + Math.round(rnd(d + 't') * 2), mood: 3 + Math.round(r * 2), at: '07:10' };
+      day.checkin = { energy: 2 + Math.round(r * 3), soreness: 1 + Math.round(rnd(d + 's') * 3), stress: 2 + Math.round(rnd(d + 't') * 2), mood: 3 + Math.round(r * 2), at: '06:40' };
       const rm = fnv(d + 'meals');
       const nMeals = rm < 0.12 ? 1 : rm < 0.35 ? 2 : 3;
       const times = [7 * 60 + 40, 12 * 60 + 40, 19 * 60 + 10];
@@ -202,7 +202,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       }
       const glasses = 3 + Math.round(rnd(d + 'w') * 5);
       for (let g = 0; g < glasses; g++) day.water.push({ minute: 8 * 60 + g * 90, ml: 250 });
-      day.caffeine.push({ minute: 7 * 60 + 30, mg: 95 });
+      day.caffeine.push({ minute: 6 * 60 + 50, mg: 95 });
       if (rnd(d + 'c') < (i <= 4 ? 0.05 : i <= 9 ? 0.85 : 0.5)) day.caffeine.push({ minute: 16 * 60, mg: 95 });
       days[d] = day;
       // One Thing history: decaf focus habit started 4 days ago
@@ -223,9 +223,9 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     }
     // today: a morning check-in already done, breakfast logged, two glasses of water
     days[t] = {
-      checkin: { energy: 3, soreness: 3, stress: 4, mood: 3, at: '07:02' },
-      meals: [{ id: uid('meal'), minute: 7 * 60 + 35, name: 'Breakfast', items: [{ foodId: 'greek-yogurt-plain', grams: 170, confirmed: true }, { foodId: 'granola', grams: 40, confirmed: true }, { foodId: 'blueberries', grams: 80, confirmed: true }], confirmed: true, source: 'photo' }],
-      water: [{ minute: 7 * 60, ml: 300 }, { minute: 9 * 60 + 30, ml: 250 }], caffeine: [{ minute: 7 * 60 + 20, mg: 95 }],
+      checkin: { energy: 3, soreness: 3, stress: 4, mood: 3, at: '06:32' },
+      meals: [{ id: uid('meal'), minute: 7 * 60 + 5, name: 'Breakfast', items: [{ foodId: 'greek-yogurt-plain', grams: 170, confirmed: true }, { foodId: 'granola', grams: 40, confirmed: true }, { foodId: 'blueberries', grams: 80, confirmed: true }], confirmed: true, source: 'photo' }],
+      water: [{ minute: 6 * 60 + 25, ml: 300 }, { minute: 9 * 60 + 30, ml: 250 }], caffeine: [{ minute: 6 * 60 + 50, mg: 95 }],
     };
     Object.assign(days[t].meals[0], mealTotals(days[t].meals[0].items));
     await save(u, 'days', days);
