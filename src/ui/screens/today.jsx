@@ -81,7 +81,7 @@ export function Today() {
         </button>
       )}
 
-      <TodaysPlan cats={t.planCategories} />
+      <TodaysPlan cats={t.planCategories} water={{ ml: t.fluid, target: t.waterTarget }} mealIdea={t.mealIdea} />
 
       {/* Training */}
       {t.session && t.entitlements?.train && (
@@ -100,22 +100,6 @@ export function Today() {
           )}
         </button>
       )}
-
-      {/* Meal idea + water */}
-      <div className="grid2 rise" style={{ animationDelay: '.35s' }}>
-        <button className="tile" onClick={() => go('mealplan', { back: 'today' })}>
-          <span className="ico" style={{ background: 'var(--tint-amber)', color: 'var(--amber)', width: 34, height: 34 }}><Icon name="leaf" size={18} /></span>
-          <span className="xs muted">Next meal idea</span>
-          <b className="small">{t.mealIdea?.name || 'Log a meal to get ideas'}</b>
-          {t.mealIdea && <span className="xs muted">{t.mealIdea.kcalLow}–{t.mealIdea.kcalHigh} kcal · {Math.round(t.mealIdea.protein)} g protein</span>}
-        </button>
-        <button className="tile" onClick={() => go('water')}>
-          <span className="ico" style={{ background: 'var(--tint-blue)', color: 'var(--blue)', width: 34, height: 34 }}><Icon name="drop" size={18} /></span>
-          <span className="xs muted">Water · part of Nutrition</span>
-          <b className="num" style={{ fontSize: 20 }}>{(t.fluid / 1000).toFixed(1)}<span className="small muted"> / {(t.waterTarget / 1000).toFixed(1)} L</span></b>
-          <div className="progressbar"><i style={{ width: `${Math.min(100, (t.fluid / t.waterTarget) * 100)}%`, background: 'var(--blue)' }} /></div>
-        </button>
-      </div>
 
       {t.evening && <EveningCard />}
 
@@ -139,7 +123,9 @@ function ContextRow({ t }) {
   const items = [];
   const stress = t.context?.find((x) => x.key === 'mind');
   items.push({ key: 'mind', label: 'Stress', value: stress ? stress.text.replace('Stress: ', '') : 'Building', to: 'energy' });
-  if (t.energy) items.push({ key: 'energy', label: 'Energy', value: `${t.energy.now} · ${t.energy.band.name}`, to: 'energy', color: ENERGY_COLOR[t.energy.band.color] });
+  const mood = t.context?.find((x) => x.key === 'mood');
+  items.push({ key: 'mood', label: 'Mind', value: mood ? mood.text : 'Not logged', sub: 'mood', to: 'energy' });
+  if (t.energy) items.push({ key: 'energy', label: 'Energy', value: `${t.energy.now}`, sub: t.energy.band.name, to: 'energy', color: ENERGY_COLOR[t.energy.band.color] });
   const cyc = t.context?.find((x) => x.key === 'cycle');
   if (cyc) items.push({ key: 'cycle', label: 'Cycle', value: cyc.day || cyc.text, sub: cyc.sub, to: 'cycle' });
   const labs = t.context?.find((x) => x.key === 'labs');
@@ -148,10 +134,10 @@ function ContextRow({ t }) {
       <div className="row between" style={{ padding: '0 2px 8px' }}><b className="small">Right now</b><span className="xs muted">Context · not scored</span></div>
       <div className="context-seg" role="list">
         {items.map((x) => {
-          const A = PILLAR[x.key === 'energy' ? 'mind' : x.key];
+          const A = PILLAR[x.key === 'energy' || x.key === 'mood' ? 'mind' : x.key];
           return (
             <button key={x.key} role="listitem" className="context-tile" onClick={() => go(x.to)} style={{ '--c': x.color || A.color, '--t': A.tint }}>
-              <span className="row" style={{ gap: 5 }}><Icon name={x.key === 'energy' ? 'bolt' : A.icon} size={14} /><span className="xs" style={{ fontWeight: 700 }}>{x.label}</span></span>
+              <span className="row" style={{ gap: 5 }}><Icon name={x.key === 'energy' ? 'bolt' : x.key === 'mood' ? 'brain' : A.icon} size={14} /><span className="xs" style={{ fontWeight: 700 }}>{x.label}</span></span>
               <b className="small">{x.value}</b>
               {x.sub && <span className="xs muted" style={{ marginTop: -2 }}>{x.sub}</span>}
             </button>
@@ -246,7 +232,7 @@ function OneThingCard({ t }) {
 // you and one way to adjust. Check-ins: the moments in your day to log things. Logging only.
 function AlertsAndCheckins({ t }) {
   const { go, act, toast, openSheet } = useApp();
-  const due = t.checkins?.slots?.filter((x) => x.due).length || 0;
+  const due = t.checkins?.due || 0;
   const [tab, setTab] = useState(due ? 'checkins' : 'alerts');
   const a = t.alerts || [];
   const ci = t.checkins;
@@ -274,34 +260,89 @@ function AlertsAndCheckins({ t }) {
           </div>
         </div>
       ) : (
-        <div key="checkins" className="fade-in">
-          <div className="xs muted" style={{ margin: '10px 0 6px' }}>Log as you go. Meal ideas are in your plan.</div>
-          <div className="list">
-            <div className="item">
-              <span className="ico" style={{ background: 'var(--tint-mind)', color: 'var(--mind)' }}><Icon name="check" size={18} /></span>
-              <span style={{ flex: 1 }}><b className="small">How you feel</b><div className="xs muted">Energy, soreness, stress and mood</div></span>
-              {ci.feel.done ? <span className="chip green" style={{ fontSize: 11, padding: '2px 8px' }}><Icon name="check" size={12} />Done</span> : <button className="chip violet" onClick={() => openSheet('checkin')}>Check in</button>}
-            </div>
-            {ci.slots.map((x) => (
-              <div key={x.id} className="item">
-                <span className="ico" style={{ background: x.kind === 'workout' ? 'var(--tint-green)' : 'var(--tint-amber)', color: x.kind === 'workout' ? 'var(--green)' : 'var(--amber)' }}><Icon name={x.kind === 'workout' ? 'dumbbell' : 'leaf'} size={18} /></span>
-                <span style={{ flex: 1, minWidth: 0 }}><b className="small">{x.label}</b><div className="xs muted">{x.time}{x.optional ? ' · if you have one' : ''}</div></span>
-                {x.done ? <span className="chip green" style={{ fontSize: 11, padding: '2px 8px' }}><Icon name="check" size={12} />Logged</span>
-                  : x.kind === 'workout' ? <button className={`chip ${x.due ? 'green' : ''}`} onClick={() => go('workout-new')}>Log</button>
-                  : <button className={`chip ${x.due ? 'amber' : ''}`} onClick={() => go('food', { meal: x.label, back: 'today' })}><Icon name="camera" size={13} />Log</button>}
-              </div>
-            ))}
-            <div className="item">
-              <span className="ico" style={{ background: 'var(--tint-blue)', color: 'var(--blue)' }}><Icon name="drop" size={18} /></span>
-              <span style={{ flex: 1 }}><b className="small">Water</b><div className="xs muted">{(ci.water.ml / 1000).toFixed(1)} of {(ci.water.target / 1000).toFixed(1)} L</div></span>
-              <button className="chip blue" onClick={async () => { await act('logWater', { ml: 250 }); toast('250 ml logged', () => act('undoLast', { kind: 'water' })); }}>+250 ml</button>
-            </div>
-          </div>
-        </div>
+        <div key="checkins" className="fade-in"><CheckinCards ci={ci} next={t.statusUpdate?.next} /></div>
       )}
     </div>
   );
 }
+
+// Check-ins: four accordion cards, one open at a time. Each lists its moments with times the member can edit.
+// Logging only. + Log covers anything at any time, and every log feeds the next alert and Health Genie.
+function CheckinCards({ ci, next }) {
+  const { go, act, toast, openSheet } = useApp();
+  const groups = ci?.groups || [];
+  const [open, setOpen] = useState(() => (groups.find((g) => g.due) || groups.find((g) => g.done < g.total) || groups[0])?.id);
+  const [editing, setEditing] = useState(null);
+  const saveTime = async (x, at) => { setEditing(null); if (at && at !== x.at) await act('setCheckinTime', { field: x.field, at }, `${x.label} moved to ${fmt12(at)}`); };
+  const logBtn = (x) => {
+    if (x.done) return <span className="chip green" style={{ fontSize: 11, padding: '2px 8px' }}><Icon name="check" size={12} />Logged</span>;
+    const cls = `chip ${x.due ? 'on-due' : ''}`;
+    if (x.kind === 'meal') return <button className={cls} onClick={() => go('food', { meal: x.label, back: 'today' })}><Icon name="camera" size={13} />Log</button>;
+    if (x.kind === 'workout') return <button className={cls} onClick={() => go('workout-new')}>Log</button>;
+    if (x.kind === 'feel') return <button className={cls} onClick={() => openSheet('checkin')}>Check in</button>;
+    if (x.kind === 'nap') return <button className={cls} onClick={() => act('logNap', { minutes: 20 }, '20-minute nap logged')}>+ 20 min</button>;
+    return null;
+  };
+  return (
+    <div className="ci-wrap">
+      <div className="row between" style={{ margin: '10px 0 8px', gap: 8 }}>
+        <span className="xs muted" style={{ flex: 1 }}>Log at these times, or any time. Everything you log updates your status{next ? ` at ${next}` : ''} and Health Genie's advice.</span>
+        <button className="chip teal" style={{ flex: 'none' }} onClick={() => openSheet('log')}><Icon name="plus" size={13} />Log</button>
+      </div>
+      <div className="ci-acc">
+        {groups.map((g) => {
+          const isOpen = open === g.id;
+          return (
+            <div key={g.id} className={`ci-card ${isOpen ? 'open' : ''}`} style={{ '--c': g.color, '--t': g.tint }}>
+              <button className="ci-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : g.id)}>
+                <span className="ico"><Icon name={g.icon} size={18} /></span>
+                <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+                  <b className="small">{g.name}</b>
+                  <div className="xs muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.note}</div>
+                </span>
+                {g.due ? <span className="dot-badge" style={{ position: 'static' }}>{g.due}</span> : <span className="xs num" style={{ color: g.total && g.done >= g.total ? 'var(--c)' : 'var(--muted)', fontWeight: 700 }}>{g.done}/{g.total}</span>}
+                <span className="ci-chev"><Icon name="chev" size={16} /></span>
+              </button>
+              <div className="ci-body" hidden={!isOpen}>
+                {g.slots.map((x) => (
+                  <div key={x.id} className="ci-row">
+                    {editing === x.id ? (
+                      <input type="time" className="ci-time-input" defaultValue={x.at} autoFocus aria-label={`${x.label} time`} onBlur={(e) => saveTime(x, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEditing(null); }} />
+                    ) : (
+                      <button className="ci-time" disabled={!x.field} onClick={() => setEditing(x.id)} aria-label={x.field ? `Change ${x.label} time, now ${x.time}` : `${x.label} follows your wake time`}>
+                        {x.time}{x.field && <Icon name="edit" size={11} />}
+                      </button>
+                    )}
+                    <span style={{ flex: 1, minWidth: 0 }}><span className="small">{x.label}</span>{x.optional && <div className="xs faint">if you have one</div>}</span>
+                    {logBtn(x)}
+                  </div>
+                ))}
+                {g.id === 'hydration' && (
+                  <>
+                    <div className="row" style={{ gap: 10, margin: '8px 0 4px' }}>
+                      <b className="num" style={{ color: 'var(--blue)' }}>{(g.water.ml / 1000).toFixed(1)}<span className="xs muted"> / {(g.water.target / 1000).toFixed(1)} L</span></b>
+                      <div className="progressbar" style={{ flex: 1 }}><i style={{ width: `${Math.min(100, (g.water.ml / g.water.target) * 100)}%`, background: 'var(--blue)' }} /></div>
+                    </div>
+                    <div className="row wrap" style={{ gap: 6 }}>
+                      <button className="chip blue" onClick={async () => { await act('logWater', { ml: 250 }); toast('250 ml water logged', () => act('undoLast', { kind: 'water' })); }}><Icon name="drop" size={13} />Water +250 ml</button>
+                      <button className="chip" onClick={() => act('logCaffeine', { mg: 95 }, 'Coffee logged')}><Icon name="coffee" size={13} />Coffee or tea</button>
+                      <button className="chip" onClick={() => act('logCaffeine', { mg: 80 }, 'Energy drink logged')}><Icon name="bolt" size={13} />Energy drink</button>
+                      <button className="chip" onClick={() => act('logAlcohol', {}, 'Drink logged')}>Alcohol</button>
+                    </div>
+                    <div className="xs faint" style={{ marginTop: 6 }}>Only water counts toward Hydration. Caffeine and alcohol are noted for your sleep and recovery.</div>
+                  </>
+                )}
+                {g.id === 'training' && <button className="chip" style={{ marginTop: 6 }} onClick={() => go('activity')}><Icon name="pulse" size={13} />Steps and activity today</button>}
+                {g.id === 'fuel' && <div className="xs faint" style={{ marginTop: 6 }}>Meal ideas are in your plan.</div>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+const fmt12 = (hm) => { const [h, m] = hm.split(':').map(Number); return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`; };
 
 // Today is two pages side by side. Page 1 holds the essentials; page 2 holds the rest.
 // Swipe sideways (scroll-snap) or tap the dots / hint to move between them.
@@ -349,7 +390,7 @@ const stressWord = (v) => (v == null ? '--' : v <= 25 ? 'At rest' : v <= 50 ? 'L
 const longDate = (d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
 // Today's plan, one category at a time (radio-style picker), AM and PM instead of exact times.
-function TodaysPlan({ cats }) {
+function TodaysPlan({ cats, water, mealIdea }) {
   const { go, act } = useApp();
   const [sel, setSel] = useState(() => (cats.find((c) => c.done < c.total) || cats[0])?.id);
   const cat = cats.find((c) => c.id === sel) || cats[0];
@@ -360,20 +401,40 @@ function TodaysPlan({ cats }) {
     else if (a.kind === 'photo') go('food', { meal: a.meal, back: 'today' });
     else if (a.kind === 'go') go(a.to);
   };
+  const allDone = cats.reduce((a, c) => a + c.done, 0);
+  const allTotal = cats.reduce((a, c) => a + c.total, 0);
   return (
     <div className="card rise" style={{ animationDelay: '.2s' }}>
-      <h3>Today's plan</h3>
-      <div role="radiogroup" aria-label="Plan category" className="plan-cats">
-        {cats.map((c) => (
-          <button key={c.id} role="radio" aria-checked={c.id === cat.id} className={c.id === cat.id ? 'on' : ''} onClick={() => setSel(c.id)} style={{ '--c': c.color, '--t': c.tint }}>
-            <span className="radio" aria-hidden="true" />
-            <span className="ico"><Icon name={c.icon} size={18} /></span>
-            <span className="xs" style={{ fontWeight: 700 }}>{c.name}</span>
-            <span className="xs faint num">{c.done}/{c.total}</span>
-          </button>
-        ))}
+      <div className="row between" style={{ alignItems: 'baseline' }}><h3 style={{ margin: 0 }}>Today's plan</h3><span className="small num"><b>{allDone}</b><span className="muted"> of {allTotal} done</span></span></div>
+      <div className="plan-progress" aria-hidden="true">
+        {cats.map((c) => <span key={c.id} style={{ flex: c.total || 1, '--c': c.color }}><i style={{ width: `${c.total ? (100 * c.done) / c.total : 0}%` }} /></span>)}
       </div>
-      <div className="row between" style={{ margin: '12px 0 4px', gap: 8 }}><span className="xs muted">{cat.name} plan · {cat.goal}</span>{cat.link && <button className="link xs" style={{ flex: 'none' }} onClick={() => go(cat.link.to, { back: 'today' })}>{cat.link.label}</button>}</div>
+      <div role="radiogroup" aria-label="Plan category" className="plan-cats">
+        {cats.map((c) => {
+          const f = c.total ? c.done / c.total : 0;
+          const full = c.total > 0 && c.done >= c.total;
+          return (
+            <button key={c.id} role="radio" aria-checked={c.id === cat.id} aria-label={`${c.name}, ${c.done} of ${c.total} done`} className={c.id === cat.id ? 'on' : ''} onClick={() => setSel(c.id)} style={{ '--c': c.color, '--t': c.tint }}>
+              <span className="plan-ring">
+                <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+                  <circle cx="22" cy="22" r="19" fill="none" stroke="var(--t)" strokeWidth="4" />
+                  {f > 0 && <circle className="plan-arc" cx="22" cy="22" r="19" fill="none" stroke="var(--c)" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${(f * 119.4).toFixed(1)} 119.4`} transform="rotate(-90 22 22)" />}
+                </svg>
+                <Icon name={full ? 'check' : c.icon} size={18} />
+              </span>
+              <span className="xs" style={{ fontWeight: 700 }}>{c.name}</span>
+              <span className="xs num" style={{ color: full ? 'var(--c)' : 'var(--muted)', fontWeight: full ? 700 : 500 }}>{full ? 'Done' : `${c.done} of ${c.total}`}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="xs muted" style={{ margin: '12px 0 4px' }}>{cat.name} plan · {cat.goal}</div>
+      {cat.id === 'hydration' && water?.target > 0 && (
+        <div className="row" style={{ gap: 10, margin: '6px 0 2px' }}>
+          <b className="num" style={{ fontSize: 20, color: 'var(--blue)' }}>{(water.ml / 1000).toFixed(1)}<span className="small muted"> / {(water.target / 1000).toFixed(1)} L</span></b>
+          <div className="progressbar" style={{ flex: 1 }}><i style={{ width: `${Math.min(100, (water.ml / water.target) * 100)}%`, background: 'var(--blue)' }} /></div>
+        </div>
+      )}
       <div className="col" style={{ gap: 0 }}>
         {cat.items.map((p, i) => (
           <div key={i} className="row" style={{ padding: '10px 0', borderBottom: i < cat.items.length - 1 ? '1px dashed var(--line)' : 0, alignItems: 'flex-start' }}>
@@ -389,6 +450,13 @@ function TodaysPlan({ cats }) {
           </div>
         ))}
       </div>
+      {cat.link && (
+        <button className="plan-cta" onClick={() => go(cat.link.to, { back: 'today' })} style={{ '--c': cat.color, '--t': cat.tint }}>
+          <span className="ico"><Icon name={cat.icon} size={18} /></span>
+          <span style={{ flex: 1, textAlign: 'left' }}>{cat.link.label}{cat.id === 'nutrition' && mealIdea && <span className="xs" style={{ display: 'block', fontWeight: 500, opacity: 0.9 }}>Next idea: {mealIdea.name}</span>}</span>
+          <Icon name="chev" size={18} />
+        </button>
+      )}
     </div>
   );
 }

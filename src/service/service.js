@@ -300,6 +300,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       context: (() => {
         const chips = [];
         try { const st = stressFor(data, wear, c, t); const w = stressWord(st, c.checkin); if (w) chips.push({ key: 'mind', text: `Stress: ${w}`, to: 'energy' }); } catch (e) { /* no stress reading yet */ }
+        if (c.checkin?.mood != null) chips.push({ key: 'mood', text: ['', 'Low', 'Low', 'Okay', 'Good', 'Great'][Math.round(c.checkin.mood)] || 'Okay', to: 'energy' });
         if (c.cyc.enabled && c.cyc.pred) chips.push({ key: 'cycle', text: `Day ${c.cyc.pred.CD}, ${c.cyc.phase?.label === 'estimated' ? 'estimated ' : ''}${(c.cyc.phase?.phase || '').toLowerCase()}`, to: 'cycle', day: `Day ${c.cyc.pred.CD}`, sub: `${c.cyc.phase?.label === 'estimated' ? 'Est. ' : ''}${(c.cyc.phase?.phase || '').toLowerCase()}` });
         if (data.labs.unseen) chips.push({ key: 'labs', text: 'New lab results', to: 'labs' });
         return chips;
@@ -403,29 +404,59 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       };
     });
   }
-  // Check-ins: the moments in the member's own day to log things. Logging only; meal ideas live in the Plan.
+  // Check-ins: four cards (Fuel, Hydration, Training & Activity, Sleep & Rest), each with times the member can
+  // edit. Logging only; meal ideas live in the Plan. Anything can also be logged at any time from + Log.
+  const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
+  const CHECKIN_TIMES = { snack: '15:30', water: ['10:00', '15:00'], workout: '18:00', nap: '14:00' };
   function logSlots(p, c, td) {
-    const mt = p.mealTimes || { breakfast: '07:30', lunch: '12:30', dinner: '19:00' };
+    const mt = { breakfast: '07:30', lunch: '12:30', dinner: '19:00', ...(p.mealTimes || {}) };
+    const ct = { ...CHECKIN_TIMES, ...(p.checkinTimes || {}) };
     const meals = c.day.meals || [];
     const nm = nowMin();
     const hasMeal = (name) => meals.some((m) => mealSlotOf(m) === name);
-    const water = (c.day.water || []).length;
+    const water = c.day.water || [];
+    const caf = c.day.caffeine || [];
     const sess = td.session;
     const trained = c.asm.workouts.some((w) => w.date === c.date);
-    const slots = [
-      { id: 'breakfast', label: 'Breakfast', min: clockToMin(mt.breakfast), kind: 'meal', done: hasMeal('Breakfast') },
-      { id: 'lunch', label: 'Lunch', min: clockToMin(mt.lunch), kind: 'meal', done: hasMeal('Lunch') },
-      { id: 'snack', label: 'Snack', min: 15 * 60 + 30, kind: 'meal', done: hasMeal('Snack'), optional: true },
-      { id: 'dinner', label: 'Dinner', min: clockToMin(mt.dinner), kind: 'meal', done: hasMeal('Dinner') },
+    const naps = c.day.naps || [];
+    const slot = (x) => { const min = clockToMin(x.at); return { ...x, min, time: alertLabel(min), due: !x.done && !x.optional && min <= nm + 30 }; };
+    const fuel = ['breakfast', 'lunch', 'snack', 'dinner'].map((k) => slot({ id: k, field: k === 'snack' ? 'checkin.snack' : `meal.${k}`, label: k[0].toUpperCase() + k.slice(1), at: k === 'snack' ? ct.snack : mt[k], kind: 'meal', done: hasMeal(k[0].toUpperCase() + k.slice(1)), optional: k === 'snack' }));
+    const hyd = ct.water.map((at, i) => slot({ id: `water${i}`, field: `checkin.water.${i}`, label: i === 0 ? 'Morning drinks' : 'Afternoon drinks', at, kind: 'drink', done: water.some((w) => w.minute >= clockToMin(at) - 90 && w.minute <= clockToMin(at) + 120) }));
+    const train = [slot({ id: 'workout', field: 'checkin.workout', label: sess && !sess.rest ? sess.title : 'Movement or workout', at: ct.workout, kind: 'workout', done: trained || !!sess?.exercises?.length && sess.exercises.every((e) => e.done >= e.sets), optional: !sess || sess.rest })];
+    const rest = [
+      slot({ id: 'feel', field: null, label: 'Morning check-in', at: hhmm(alertSlots(c)[0].min), kind: 'feel', done: !!c.checkin }),
+      slot({ id: 'nap', field: 'checkin.nap', label: 'Afternoon nap', at: ct.nap, kind: 'nap', done: naps.length > 0, optional: true }),
     ];
-    if (sess && !sess.rest) slots.push({ id: 'workout', label: sess.title, min: 18 * 60, kind: 'workout', done: trained || sess.exercises?.every((e) => e.done >= e.sets) });
-    slots.sort((a, b) => a.min - b.min);
+    const sum = (arr) => ({ done: arr.filter((x) => x.done).length, total: arr.filter((x) => !x.optional || x.done).length, due: arr.filter((x) => x.due).length });
+    const groups = [
+      { id: 'fuel', name: 'Fuel', icon: 'leaf', color: 'var(--amber)', tint: 'var(--tint-amber)', slots: fuel, note: `${meals.length} meal${meals.length === 1 ? '' : 's'} logged today`, ...sum(fuel) },
+      { id: 'hydration', name: 'Hydration', icon: 'drop', color: 'var(--blue)', tint: 'var(--tint-blue)', slots: hyd, water: { ml: c.fluid, target: c.wt }, caffeine: caf.length, alcohol: c.day.alcohol || 0, note: `${(c.fluid / 1000).toFixed(1)} of ${(c.wt / 1000).toFixed(1)} L water${caf.length ? ` · ${caf.length} caffeine` : ''}`, ...sum(hyd) },
+      { id: 'training', name: 'Training & Activity', icon: 'dumbbell', color: 'var(--green)', tint: 'var(--tint-green)', slots: train, steps: c.asm.stepsByDate[c.date] ?? null, note: c.asm.stepsByDate[c.date] != null ? `${c.asm.stepsByDate[c.date].toLocaleString('en-US')} steps so far` : 'Steps arrive from your device', ...sum(train) },
+      { id: 'rest', name: 'Sleep & Rest', icon: 'moon', color: 'var(--sleep)', tint: 'var(--tint-sleep)', slots: rest, note: c.night?.tstH ? `Last night ${Math.floor(c.night.tstH)} h ${Math.round((c.night.tstH % 1) * 60)} m${naps.length ? ` · nap ${naps.reduce((a, n) => a + n.minutes, 0)} min` : ''}` : 'Log how you slept in the morning check-in', ...sum(rest) },
+    ];
     return {
+      groups,
+      due: groups.reduce((a, g) => a + g.due, 0),
+      // kept for older screens
       feel: { done: !!c.checkin, label: 'How you feel' },
-      water: { ml: c.fluid, target: c.wt, logs: water },
-      slots: slots.map((x) => ({ ...x, time: alertLabel(x.min), due: !x.done && x.min <= nm + 30 })),
+      water: { ml: c.fluid, target: c.wt, logs: water.length },
+      slots: [...fuel, ...train],
     };
   }
+  async function setCheckinTime(u, { field, at }) {
+    if (!/^\d{2}:\d{2}$/.test(at || '')) throw new Error('Pick a time');
+    const p = await store.get(u, 'profile');
+    const [kind, key, idx] = String(field).split('.');
+    if (kind === 'meal' && ['breakfast', 'lunch', 'dinner'].includes(key)) p.mealTimes = { breakfast: '07:30', lunch: '12:30', dinner: '19:00', ...(p.mealTimes || {}), [key]: at };
+    else if (kind === 'checkin' && key in CHECKIN_TIMES) {
+      const ct = { ...CHECKIN_TIMES, ...(p.checkinTimes || {}) };
+      if (key === 'water') { const w = [...ct.water]; w[Number(idx) || 0] = at; ct.water = w; } else ct[key] = at;
+      p.checkinTimes = ct;
+    } else throw new Error('Unknown check-in');
+    await save(u, 'profile', p);
+    return { ok: true };
+  }
+  async function logNap(u, { minutes = 20 }) { await mutateDay(u, today(), (d) => { (d.naps ||= []).push({ minute: nowMin(), minutes: Math.max(5, Math.min(180, Number(minutes) || 20)) }); }); return { ok: true }; }
 
   function stressWord(st, checkin) {
     const v = st?.day ?? st?.pm?.value ?? st?.am?.value;
@@ -2056,7 +2087,7 @@ Request: ${req}`;
 
   return {
     bootstrap, completeOnboarding, seedDemoPersona, getToday, checkin, oneThingRespond, oneThingOutcome,
-    logMeal, deleteMeal, logWater, logCaffeine, logAlcohol, logSupplement, undoLast, logMenu, analyzeFood, searchFood,
+    logMeal, deleteMeal, logWater, logNap, setCheckinTime, logCaffeine, logAlcohol, logSupplement, undoLast, logMenu, analyzeFood, searchFood,
     insights, trackers, progressView, activityDetail, care, markLabsSeen, sleepDetail, recoveryDetail, nutritionDay, genieChat, genieStream, genieAction, flagAnswer, getMemory, updateMemory, geniePacket,
     progress, updateGoals, train, setTrainingGoal, logSet, logWorkout, deleteWorkout, overrideSession, logFitnessTest,
     labs, readLabReport, confirmLabs, cycle, setCycle, logCycleDay, deleteCycleData,
