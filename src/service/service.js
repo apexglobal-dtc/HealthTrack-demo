@@ -63,7 +63,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     if (cache.get(u)?.key === key) return cache.get(u).wear;
     const per = {};
     for (const d of (data.devices || []).filter((x) => x.connected && !deviceById(x.id)?.vitals)) {
-      per[d.id] = await wearables.fetch({ userId: u, seed: data.profile.seed, device: d.id, provider: d.provider || 'simulated', externalId: data.profile.wearableIds?.[d.provider] || null, phoneSource: d.phoneSource || null, from: addDays(t, -75), to: t, periods: data.profile.simPeriods || null });
+      per[d.id] = await wearables.fetch({ userId: u, seed: data.profile.seed, device: d.id, provider: d.provider || 'simulated', externalId: data.profile.wearableIds?.[d.provider] || null, phoneSource: d.phoneSource || null, from: addDays(t, -75), to: t, periods: data.profile.simPeriods || null, wakeMin: data.profile.demo ? data.profile.usualWakeMin : null });
     }
     const wear = mergeSources(per, data.devices, data.profile.sourceOverrides || {});
     wear.perDevice = per; // kept for the data report (what each device actually sends)
@@ -158,8 +158,8 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const periods = simulatedPeriods(seed, t, 5);
     const profile = {
       name: 'Maya', dob: '1992-03-08', sex: 'female', heightCm: 167, weightKg: 63, units: 'metric', goals: ['Sleep better', 'More energy', 'Build strength'],
-      struggles: ['I drink coffee late in the day', 'I sleep at odd times after shifts'], usualBedMin: 23 * 60, usualWakeMin: 7 * 60, sleepNeedH: 7.75,
-      shiftWork: false, pregnant: false, activityLevel: 'moderate', workoutsPerWeek: 3, usualMeals: 3, mealTimes: { breakfast: '07:30', lunch: '12:30', dinner: '19:00' },
+      struggles: ['I drink coffee late in the day', 'I sleep at odd times after shifts'], usualBedMin: 22 * 60 + 30, usualWakeMin: 6 * 60 + 15, sleepNeedH: 7.75,
+      shiftWork: false, pregnant: false, activityLevel: 'moderate', workoutsPerWeek: 3, usualMeals: 3, mealTimes: { breakfast: '07:00', lunch: '12:30', dinner: '19:00' },
       allergies: ['Peanuts'], diet: 'none', edFlag: false, edScreenPassed: true, consents: { sleep: true, heart: true, activity: true, nutrition: true }, seed, createdAt: addDays(t, -60),
       subscription: { plan: 'trial', billing: 'yearly', trialStart: addDays(t, -9), trialEnd: addDays(t, 21) }, theme: 'system', weightGoal: 'maintain', simPeriods: periods, demo: true,
     };
@@ -187,7 +187,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       const d = addDays(t, -i);
       const r = rnd(d);
       const day = { meals: [], water: [], caffeine: [] };
-      day.checkin = { energy: 2 + Math.round(r * 3), soreness: 1 + Math.round(rnd(d + 's') * 3), stress: 2 + Math.round(rnd(d + 't') * 2), mood: 3 + Math.round(r * 2), at: '07:10' };
+      day.checkin = { energy: 2 + Math.round(r * 3), soreness: 1 + Math.round(rnd(d + 's') * 3), stress: 2 + Math.round(rnd(d + 't') * 2), mood: 3 + Math.round(r * 2), at: '06:40' };
       const rm = fnv(d + 'meals');
       const nMeals = rm < 0.12 ? 1 : rm < 0.35 ? 2 : 3;
       const times = [7 * 60 + 40, 12 * 60 + 40, 19 * 60 + 10];
@@ -202,7 +202,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       }
       const glasses = 3 + Math.round(rnd(d + 'w') * 5);
       for (let g = 0; g < glasses; g++) day.water.push({ minute: 8 * 60 + g * 90, ml: 250 });
-      day.caffeine.push({ minute: 7 * 60 + 30, mg: 95 });
+      day.caffeine.push({ minute: 6 * 60 + 50, mg: 95 });
       if (rnd(d + 'c') < (i <= 4 ? 0.05 : i <= 9 ? 0.85 : 0.5)) day.caffeine.push({ minute: 16 * 60, mg: 95 });
       days[d] = day;
       // One Thing history: decaf focus habit started 4 days ago
@@ -223,9 +223,9 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     }
     // today: a morning check-in already done, breakfast logged, two glasses of water
     days[t] = {
-      checkin: { energy: 3, soreness: 3, stress: 4, mood: 3, at: '07:02' },
-      meals: [{ id: uid('meal'), minute: 7 * 60 + 35, name: 'Breakfast', items: [{ foodId: 'greek-yogurt-plain', grams: 170, confirmed: true }, { foodId: 'granola', grams: 40, confirmed: true }, { foodId: 'blueberries', grams: 80, confirmed: true }], confirmed: true, source: 'photo' }],
-      water: [{ minute: 7 * 60, ml: 300 }, { minute: 9 * 60 + 30, ml: 250 }], caffeine: [{ minute: 7 * 60 + 20, mg: 95 }],
+      checkin: { energy: 3, soreness: 3, stress: 4, mood: 3, at: '06:32' },
+      meals: [{ id: uid('meal'), minute: 7 * 60 + 5, name: 'Breakfast', items: [{ foodId: 'greek-yogurt-plain', grams: 170, confirmed: true }, { foodId: 'granola', grams: 40, confirmed: true }, { foodId: 'blueberries', grams: 80, confirmed: true }], confirmed: true, source: 'photo' }],
+      water: [{ minute: 6 * 60 + 25, ml: 300 }, { minute: 9 * 60 + 30, ml: 250 }], caffeine: [{ minute: 6 * 60 + 50, mg: 95 }],
     };
     Object.assign(days[t].meals[0], mealTotals(days[t].meals[0].items));
     await save(u, 'days', days);
@@ -407,25 +407,29 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
   // Check-ins: four cards (Fuel, Hydration, Training & Activity, Sleep & Rest), each with times the member can
   // edit. Logging only; meal ideas live in the Plan. Anything can also be logged at any time from + Log.
   const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m) % 60).padStart(2, '0')}`;
-  const CHECKIN_TIMES = { snack: '15:30', water: ['10:00', '15:00'], workout: '18:00', nap: '14:00' };
+  const anyClock = (v) => { const m = /^(\d{1,2}):(\d{2})\s*(am|pm)?/i.exec(String(v || '')); if (!m) return null; let h = Number(m[1]) % (m[3] ? 12 : 24); if (m[3] && m[3].toLowerCase() === 'pm') h += 12; return h * 60 + Number(m[2]); };
+  const CHECKIN_TIMES = { feel: null, snack: '15:30', water: ['10:00', '15:00'], workout: '18:00', nap: '14:00' };
   function logSlots(p, c, td) {
     const mt = { breakfast: '07:30', lunch: '12:30', dinner: '19:00', ...(p.mealTimes || {}) };
     const ct = { ...CHECKIN_TIMES, ...(p.checkinTimes || {}) };
+    ct.feel ||= hhmm(alertSlots(c)[0].min);
     const meals = c.day.meals || [];
     const nm = nowMin();
-    const hasMeal = (name) => meals.some((m) => mealSlotOf(m) === name);
+    const mealOf = (name) => meals.find((m) => mealSlotOf(m) === name);
+    const hasMeal = (name) => !!mealOf(name);
     const water = c.day.water || [];
+    const inWin = (at) => water.find((w) => w.minute >= clockToMin(at) - 90 && w.minute <= clockToMin(at) + 120);
     const caf = c.day.caffeine || [];
     const sess = td.session;
     const trained = c.asm.workouts.some((w) => w.date === c.date);
     const naps = c.day.naps || [];
-    const slot = (x) => { const min = clockToMin(x.at); return { ...x, min, time: alertLabel(min), due: !x.done && !x.optional && min <= nm + 30 }; };
-    const fuel = ['breakfast', 'lunch', 'snack', 'dinner'].map((k) => slot({ id: k, field: k === 'snack' ? 'checkin.snack' : `meal.${k}`, label: k[0].toUpperCase() + k.slice(1), at: k === 'snack' ? ct.snack : mt[k], kind: 'meal', done: hasMeal(k[0].toUpperCase() + k.slice(1)), optional: k === 'snack' }));
-    const hyd = ct.water.map((at, i) => slot({ id: `water${i}`, field: `checkin.water.${i}`, label: i === 0 ? 'Morning drinks' : 'Afternoon drinks', at, kind: 'drink', done: water.some((w) => w.minute >= clockToMin(at) - 90 && w.minute <= clockToMin(at) + 120) }));
+    const slot = (x) => { const min = clockToMin(x.at); return { ...x, min, time: alertLabel(min), logged: x.loggedMin != null ? alertLabel(x.loggedMin) : null, due: !x.done && !x.optional && min <= nm + 30 }; };
+    const fuel = ['breakfast', 'lunch', 'snack', 'dinner'].map((k) => slot({ id: k, field: k === 'snack' ? 'checkin.snack' : `meal.${k}`, label: k[0].toUpperCase() + k.slice(1), at: k === 'snack' ? ct.snack : mt[k], kind: 'meal', done: hasMeal(k[0].toUpperCase() + k.slice(1)), loggedMin: mealOf(k[0].toUpperCase() + k.slice(1))?.minute, optional: k === 'snack' }));
+    const hyd = ct.water.map((at, i) => slot({ id: `water${i}`, field: `checkin.water.${i}`, label: i === 0 ? 'Morning drinks' : 'Afternoon drinks', at, kind: 'drink', done: !!inWin(at), loggedMin: inWin(at)?.minute }));
     const train = [slot({ id: 'workout', field: 'checkin.workout', label: sess && !sess.rest ? sess.title : 'Movement or workout', at: ct.workout, kind: 'workout', done: trained || !!sess?.exercises?.length && sess.exercises.every((e) => e.done >= e.sets), optional: !sess || sess.rest })];
     const rest = [
-      slot({ id: 'feel', field: null, label: 'Morning check-in', at: hhmm(alertSlots(c)[0].min), kind: 'feel', done: !!c.checkin }),
-      slot({ id: 'nap', field: 'checkin.nap', label: 'Afternoon nap', at: ct.nap, kind: 'nap', done: naps.length > 0, optional: true }),
+      slot({ id: 'feel', field: 'checkin.feel', label: 'Morning check-in', at: ct.feel, kind: 'feel', done: !!c.checkin, loggedMin: anyClock(c.checkin?.at) }),
+      slot({ id: 'nap', field: 'checkin.nap', label: 'Afternoon nap', at: ct.nap, kind: 'nap', done: naps.length > 0, loggedMin: naps[0]?.minute, optional: true }),
     ];
     const sum = (arr) => ({ done: arr.filter((x) => x.done).length, total: arr.filter((x) => !x.optional || x.done).length, due: arr.filter((x) => x.due).length });
     const groups = [
