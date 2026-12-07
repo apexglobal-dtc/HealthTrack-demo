@@ -326,7 +326,7 @@ textarea.input { height: auto; padding: 12px 14px; }
 
 /* ---------- Today: context row (Stress, Energy, Cycle) ---------- */
 .context-row { border-radius: 22px; padding: 12px; background: linear-gradient(135deg, var(--tint-mind), var(--tint-cycle) 70%, var(--tint-amber)); border: 1px solid var(--line); }
-.context-seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; background: var(--glass); border-radius: 16px; padding: 4px; }
+.context-seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 5px; background: var(--glass); border-radius: 16px; padding: 4px; }
 .context-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 10px; border-radius: 12px; text-align: left; color: var(--c); background: var(--t); transition: transform .18s ease, box-shadow .18s ease; min-width: 0; }
 .context-tile b { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .context-tile:active { transform: scale(.96); }

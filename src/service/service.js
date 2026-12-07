@@ -300,6 +300,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       context: (() => {
         const chips = [];
         try { const st = stressFor(data, wear, c, t); const w = stressWord(st, c.checkin); if (w) chips.push({ key: 'mind', text: `Stress: ${w}`, to: 'energy' }); } catch (e) { /* no stress reading yet */ }
+        if (c.checkin?.mood != null) chips.push({ key: 'mood', text: ['', 'Low', 'Low', 'Okay', 'Good', 'Great'][Math.round(c.checkin.mood)] || 'Okay', to: 'energy' });
         if (c.cyc.enabled && c.cyc.pred) chips.push({ key: 'cycle', text: `Day ${c.cyc.pred.CD}, ${c.cyc.phase?.label === 'estimated' ? 'estimated ' : ''}${(c.cyc.phase?.phase || '').toLowerCase()}`, to: 'cycle', day: `Day ${c.cyc.pred.CD}`, sub: `${c.cyc.phase?.label === 'estimated' ? 'Est. ' : ''}${(c.cyc.phase?.phase || '').toLowerCase()}` });
         if (data.labs.unseen) chips.push({ key: 'labs', text: 'New lab results', to: 'labs' });
         return chips;
