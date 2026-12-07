@@ -81,7 +81,7 @@ export function Today() {
         </button>
       )}
 
-      <TodaysPlan cats={t.planCategories} />
+      <TodaysPlan cats={t.planCategories} water={{ ml: t.fluid, target: t.waterTarget }} mealIdea={t.mealIdea} />
 
       {/* Training */}
       {t.session && t.entitlements?.train && (
@@ -100,22 +100,6 @@ export function Today() {
           )}
         </button>
       )}
-
-      {/* Meal idea + water */}
-      <div className="grid2 rise" style={{ animationDelay: '.35s' }}>
-        <button className="tile" onClick={() => go('mealplan', { back: 'today' })}>
-          <span className="ico" style={{ background: 'var(--tint-amber)', color: 'var(--amber)', width: 34, height: 34 }}><Icon name="leaf" size={18} /></span>
-          <span className="xs muted">Next meal idea</span>
-          <b className="small">{t.mealIdea?.name || 'Log a meal to get ideas'}</b>
-          {t.mealIdea && <span className="xs muted">{t.mealIdea.kcalLow}–{t.mealIdea.kcalHigh} kcal · {Math.round(t.mealIdea.protein)} g protein</span>}
-        </button>
-        <button className="tile" onClick={() => go('water')}>
-          <span className="ico" style={{ background: 'var(--tint-blue)', color: 'var(--blue)', width: 34, height: 34 }}><Icon name="drop" size={18} /></span>
-          <span className="xs muted">Water · part of Nutrition</span>
-          <b className="num" style={{ fontSize: 20 }}>{(t.fluid / 1000).toFixed(1)}<span className="small muted"> / {(t.waterTarget / 1000).toFixed(1)} L</span></b>
-          <div className="progressbar"><i style={{ width: `${Math.min(100, (t.fluid / t.waterTarget) * 100)}%`, background: 'var(--blue)' }} /></div>
-        </button>
-      </div>
 
       {t.evening && <EveningCard />}
 
@@ -351,7 +335,7 @@ const stressWord = (v) => (v == null ? '--' : v <= 25 ? 'At rest' : v <= 50 ? 'L
 const longDate = (d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
 // Today's plan, one category at a time (radio-style picker), AM and PM instead of exact times.
-function TodaysPlan({ cats }) {
+function TodaysPlan({ cats, water, mealIdea }) {
   const { go, act } = useApp();
   const [sel, setSel] = useState(() => (cats.find((c) => c.done < c.total) || cats[0])?.id);
   const cat = cats.find((c) => c.id === sel) || cats[0];
@@ -362,20 +346,40 @@ function TodaysPlan({ cats }) {
     else if (a.kind === 'photo') go('food', { meal: a.meal, back: 'today' });
     else if (a.kind === 'go') go(a.to);
   };
+  const allDone = cats.reduce((a, c) => a + c.done, 0);
+  const allTotal = cats.reduce((a, c) => a + c.total, 0);
   return (
     <div className="card rise" style={{ animationDelay: '.2s' }}>
-      <h3>Today's plan</h3>
-      <div role="radiogroup" aria-label="Plan category" className="plan-cats">
-        {cats.map((c) => (
-          <button key={c.id} role="radio" aria-checked={c.id === cat.id} className={c.id === cat.id ? 'on' : ''} onClick={() => setSel(c.id)} style={{ '--c': c.color, '--t': c.tint }}>
-            <span className="radio" aria-hidden="true" />
-            <span className="ico"><Icon name={c.icon} size={18} /></span>
-            <span className="xs" style={{ fontWeight: 700 }}>{c.name}</span>
-            <span className="xs faint num">{c.done}/{c.total}</span>
-          </button>
-        ))}
+      <div className="row between" style={{ alignItems: 'baseline' }}><h3 style={{ margin: 0 }}>Today's plan</h3><span className="small num"><b>{allDone}</b><span className="muted"> of {allTotal} done</span></span></div>
+      <div className="plan-progress" aria-hidden="true">
+        {cats.map((c) => <span key={c.id} style={{ flex: c.total || 1, '--c': c.color }}><i style={{ width: `${c.total ? (100 * c.done) / c.total : 0}%` }} /></span>)}
       </div>
-      <div className="row between" style={{ margin: '12px 0 4px', gap: 8 }}><span className="xs muted">{cat.name} plan · {cat.goal}</span>{cat.link && <button className="link xs" style={{ flex: 'none' }} onClick={() => go(cat.link.to, { back: 'today' })}>{cat.link.label}</button>}</div>
+      <div role="radiogroup" aria-label="Plan category" className="plan-cats">
+        {cats.map((c) => {
+          const f = c.total ? c.done / c.total : 0;
+          const full = c.total > 0 && c.done >= c.total;
+          return (
+            <button key={c.id} role="radio" aria-checked={c.id === cat.id} aria-label={`${c.name}, ${c.done} of ${c.total} done`} className={c.id === cat.id ? 'on' : ''} onClick={() => setSel(c.id)} style={{ '--c': c.color, '--t': c.tint }}>
+              <span className="plan-ring">
+                <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+                  <circle cx="22" cy="22" r="19" fill="none" stroke="var(--t)" strokeWidth="4" />
+                  {f > 0 && <circle className="plan-arc" cx="22" cy="22" r="19" fill="none" stroke="var(--c)" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${(f * 119.4).toFixed(1)} 119.4`} transform="rotate(-90 22 22)" />}
+                </svg>
+                <Icon name={full ? 'check' : c.icon} size={18} />
+              </span>
+              <span className="xs" style={{ fontWeight: 700 }}>{c.name}</span>
+              <span className="xs num" style={{ color: full ? 'var(--c)' : 'var(--muted)', fontWeight: full ? 700 : 500 }}>{full ? 'Done' : `${c.done} of ${c.total}`}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="xs muted" style={{ margin: '12px 0 4px' }}>{cat.name} plan · {cat.goal}</div>
+      {cat.id === 'hydration' && water?.target > 0 && (
+        <div className="row" style={{ gap: 10, margin: '6px 0 2px' }}>
+          <b className="num" style={{ fontSize: 20, color: 'var(--blue)' }}>{(water.ml / 1000).toFixed(1)}<span className="small muted"> / {(water.target / 1000).toFixed(1)} L</span></b>
+          <div className="progressbar" style={{ flex: 1 }}><i style={{ width: `${Math.min(100, (water.ml / water.target) * 100)}%`, background: 'var(--blue)' }} /></div>
+        </div>
+      )}
       <div className="col" style={{ gap: 0 }}>
         {cat.items.map((p, i) => (
           <div key={i} className="row" style={{ padding: '10px 0', borderBottom: i < cat.items.length - 1 ? '1px dashed var(--line)' : 0, alignItems: 'flex-start' }}>
@@ -391,6 +395,13 @@ function TodaysPlan({ cats }) {
           </div>
         ))}
       </div>
+      {cat.link && (
+        <button className="plan-cta" onClick={() => go(cat.link.to, { back: 'today' })} style={{ '--c': cat.color, '--t': cat.tint }}>
+          <span className="ico"><Icon name={cat.icon} size={18} /></span>
+          <span style={{ flex: 1, textAlign: 'left' }}>{cat.link.label}{cat.id === 'nutrition' && mealIdea && <span className="xs" style={{ display: 'block', fontWeight: 500, opacity: 0.9 }}>Next idea: {mealIdea.name}</span>}</span>
+          <Icon name="chev" size={18} />
+        </button>
+      )}
     </div>
   );
 }

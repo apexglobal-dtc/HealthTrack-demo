@@ -255,10 +255,16 @@ textarea.input { height: auto; padding: 12px 14px; }
 /* Today's plan: radio-style category picker */
 :where(.ht) .plan-cats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
 :where(.ht) .plan-cats button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 2px 8px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface); color: var(--text); transition: transform .15s, border-color .15s, background .15s; }
-:where(.ht) .plan-cats button .ico { width: 30px; height: 30px; background: var(--t); color: var(--c); }
-:where(.ht) .plan-cats button .radio { position: absolute; top: 6px; right: 6px; width: 12px; height: 12px; border-radius: 99px; border: 1.5px solid var(--faint); }
-:where(.ht) .plan-cats button.on { border-color: var(--c); background: var(--t); transform: translateY(-1px); }
-:where(.ht) .plan-cats button.on .radio { border-color: var(--c); background: radial-gradient(circle, var(--c) 45%, transparent 50%); }
+:where(.ht) .plan-ring { position: relative; width: 44px; height: 44px; display: grid; place-items: center; color: var(--c); }
+:where(.ht) .plan-ring > svg:first-child { position: absolute; inset: 0; }
+:where(.ht) .plan-arc { transition: stroke-dasharray .6s ease; }
+:where(.ht) .plan-progress { display: flex; gap: 3px; margin-top: 10px; }
+:where(.ht) .plan-progress span { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--c) 18%, transparent); overflow: hidden; }
+:where(.ht) .plan-progress i { display: block; height: 100%; background: var(--c); border-radius: 99px; transition: width .6s ease; }
+:where(.ht) .plan-cta { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 12px; padding: 12px 14px; border-radius: 14px; border: 0; background: var(--c); color: #fff; font-weight: 700; font-size: 15px; box-shadow: 0 6px 16px -8px var(--c); transition: transform .15s; }
+:where(.ht) .plan-cta .ico { width: 30px; height: 30px; background: rgba(255,255,255,.22); color: #fff; }
+:where(.ht) .plan-cta:active { transform: scale(.98); }
+:where(.ht) .plan-cats button.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 9%, var(--surface)); box-shadow: 0 4px 12px -8px var(--c); transform: translateY(-1px); }
 /* Check-in time picker */
 :where(.ht) .checkin-times { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
 :where(.ht) .checkin-times button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 2px; border-radius: 12px; background: var(--surface2); color: var(--muted); border: 1.5px solid transparent; }
