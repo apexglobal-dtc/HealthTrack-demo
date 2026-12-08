@@ -331,3 +331,18 @@ textarea.input { height: auto; padding: 12px 14px; }
   .chatbar, .toast { bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
   .scroll:not(.noNav):not(.pro) { padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* ---------- large text and zoomed phones ----------
+   Android's font size and zoom settings shrink the page's usable width to around 300px.
+   A ring and its text sit side by side while there is room, otherwise the text moves below. */
+.ring-row { flex-wrap: wrap; justify-content: center; }
+.ring-row > :last-child { flex: 1 1 110px; min-width: 0; }
+.nav-label { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 400px) { .nav-long { display: none; } }
+@media (max-width: 330px) {
+  .nav button { font-size: 10px; gap: 2px; }
+  .genie-orb { width: 52px; height: 52px; }
+  .genie-orb img { width: 34px; height: 34px; }
+  .scroll { padding-left: 14px; padding-right: 14px; }
+  h1.page { font-size: 26px; }
+}

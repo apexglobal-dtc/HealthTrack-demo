@@ -14,9 +14,9 @@ export function Progress() {
       {/* Progress is the home of Train: three sections, one tab (audit decision 3). */}
       <Seg value="momentum" onChange={(v) => { if (v === 'habits') go('goals'); if (v === 'train') go(ent?.train === false ? 'plans' : 'train'); }} options={[['momentum', 'Momentum'], ['habits', 'Habits'], ['train', 'Train']]} />
 
-      <button className="card tap row rise" style={{ textAlign: 'left', gap: 16 }} onClick={() => go('review')}>
+      <button className="card tap row ring-row rise" style={{ textAlign: 'left', gap: 16 }} onClick={() => go('review')}>
         <Ring value={p.momentum} size={96} stroke={10}><b className="num" style={{ fontSize: 26 }}><CountUp to={p.momentum} /></b></Ring>
-        <div style={{ flex: 1 }}>
+        <div>
           <div className="xs muted">Momentum</div>
           <b>{p.momentum >= 80 ? 'Strong and steady' : p.momentum >= 60 ? 'Building' : 'Getting going'}</b>
           <div className="xs muted" style={{ marginTop: 4 }}>{p.rate7}% of One Things done this week · best streak {p.bestStreak} days</div>

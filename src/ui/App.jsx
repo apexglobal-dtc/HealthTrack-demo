@@ -180,13 +180,13 @@ export default function App({ platform }) {
         </div>
         {!NO_NAV.has(route) && (
           <nav className="nav" aria-label="Main">
-            <button className={tab === 'today' ? 'on' : ''} onClick={() => go('today')}><Icon name="home" />Today</button>
-            <button className={tab === 'insights' ? 'on' : ''} onClick={() => go('insights')}><Icon name="insights" />Insights</button>
+            <button className={tab === 'today' ? 'on' : ''} onClick={() => go('today')}><Icon name="home" /><span className="nav-label">Today</span></button>
+            <button className={tab === 'insights' ? 'on' : ''} onClick={() => go('insights')}><Icon name="insights" /><span className="nav-label">Insights</span></button>
             <button className={`genie-tab ${tab === 'genie' ? 'on' : ''}`} {...hold} aria-label="Health Genie. Press and hold for quick actions">
-              <span className="genie-orb"><img src={asset('genie.png')} alt="" /></span>Health Genie
+              <span className="genie-orb"><img src={asset('genie.png')} alt="" /></span><span className="nav-label"><span className="nav-long">Health </span>Genie</span>
             </button>
-            <button className={tab === 'progress' ? 'on' : ''} onClick={() => go('progress')}><Icon name="progress" />Progress</button>
-            <button className={tab === 'profile' ? 'on' : ''} onClick={() => go('profile')}><Icon name="user" />Profile</button>
+            <button className={tab === 'progress' ? 'on' : ''} onClick={() => go('progress')}><Icon name="progress" /><span className="nav-label">Progress</span></button>
+            <button className={tab === 'profile' ? 'on' : ''} onClick={() => go('profile')}><Icon name="user" /><span className="nav-label">Profile</span></button>
           </nav>
         )}
         {radial && <Radial onClose={() => setRadial(false)} />}
