@@ -80,7 +80,7 @@ export function Genie() {
 
   return (
     <div style={{ paddingBottom: 90 }}>
-      <div className="row between rise">
+      <div className="row between wrap rise" style={{ gap: 8 }}>
         <div className="row">
           <span className="genie-orb" style={{ width: 46, height: 46, margin: 0 }}><img src={asset('genie.png')} alt="" /></span>
           <div><h1 className="page" style={{ fontSize: 24, margin: 0, whiteSpace: 'nowrap' }}>Health Genie</h1><div className="xs muted">{info?.aiLabel ? `Powered by ${info.aiLabel}` : 'Built-in coach answers (demo)'}</div></div>

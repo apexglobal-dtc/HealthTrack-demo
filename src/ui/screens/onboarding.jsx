@@ -123,7 +123,7 @@ export function Onboarding({ onDone, edit }) {
   }
   useEffect(() => { if (cur === 'save' && !busy) saveEdit(); }, [cur]);
 
-  const filtered = catalog.filter((d) => d.id !== 'phone' && d.name.toLowerCase().includes(q.toLowerCase()));
+  const filtered = catalog.filter((d) => d.id !== 'phone' && !d.vitals && d.name.toLowerCase().includes(q.toLowerCase()));
 
   return (
     <div className="scroll noNav" style={{ paddingTop: 50 }}>

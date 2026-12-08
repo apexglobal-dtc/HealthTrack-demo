@@ -22,7 +22,7 @@ export const BASELINE_DAYS = 14;
 
 export function stressBand(s) {
   if (s == null) return null;
-  if (s <= 25) return { name: 'Resting', color: 'green' };
+  if (s <= 25) return { name: 'At rest', color: 'green' };
   if (s <= 50) return { name: 'Low', color: 'teal' };
   if (s <= 75) return { name: 'Medium', color: 'amber' };
   return { name: 'High', color: 'coral' };

@@ -6,8 +6,8 @@ export function simulatedWearables() {
   return {
     providers: () => [{ id: 'simulated', name: 'Simulated data', ready: true }],
     async connect() { return { ok: true }; },
-    async fetch({ seed, device, from, to, periods }) {
-      return simulateRange({ seed: seed || 'seed', device, from, to, periods });
+    async fetch({ seed, device, from, to, periods, wakeMin }) {
+      return simulateRange({ seed: seed || 'seed', device, from, to, periods, wakeMin });
     },
   };
 }

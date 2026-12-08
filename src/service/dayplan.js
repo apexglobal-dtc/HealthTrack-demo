@@ -97,7 +97,7 @@ export function planByCategory(f) {
       ],
     },
     {
-      id: 'hydration', name: 'Hydration', icon: 'drop', color: 'var(--blue)', tint: 'var(--tint-blue)',
+      id: 'hydration', name: 'Hydration', icon: 'drop', color: 'var(--blue)', tint: 'var(--tint-blue)', link: { to: 'water', label: 'Open your water log' },
       goal: `${L(f.wt)} today, ${L(f.fluid)} so far`,
       items: [
         { when: 'AM', text: 'A glass of water when you wake up', done: f.water.length > 0, action: { kind: 'water' } },

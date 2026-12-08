@@ -18,6 +18,9 @@ export const DEVICE_CATALOG = [
   { id: 'ultrahuman', name: 'Ultrahuman Ring', kind: 'ring', stages: true, hrv: 'rmssd', temp: true, vo2: false },
   { id: 'amazfit', name: 'Amazfit', kind: 'watch', stages: true, hrv: 'rmssd', temp: false, vo2: true },
   { id: 'eight_sleep', name: 'Eight Sleep', kind: 'bed', stages: true, hrv: 'rmssd', temp: false, vo2: false, noSteps: true },
+  // Vitals only (Care > Vitals): never a source for sleep, steps or the Wellness Status.
+  { id: 'bp_cuff', name: 'Blood pressure cuff (Omron, Withings)', kind: 'cuff', stages: false, hrv: null, temp: false, vo2: false, noSteps: true, vitals: 'bp' },
+  { id: 'cgm', name: 'Glucose sensor (Dexcom, FreeStyle Libre)', kind: 'cgm', stages: false, hrv: null, temp: false, vo2: false, noSteps: true, vitals: 'glucose' },
   { id: 'phone', name: 'This phone (motion and screen use)', kind: 'phone', stages: false, hrv: null, temp: false, vo2: false },
 ];
 
@@ -56,9 +59,11 @@ function lutealOn(periods, date) {
   return cd >= 16;
 }
 
-export function simulateRange({ seed, device, from, to, periods = null }) {
+export function simulateRange({ seed, device, from, to, periods = null, wakeMin = null }) {
   const dev = deviceById(device) || deviceById('oura');
   const t = personal(seed);
+  // A known usual wake time (the demo member) anchors bedtime so a typical weekday ends near it.
+  if (wakeMin != null) t.bed = wakeMin - (t.sleep / 0.88) * 60 + 1440 + 20; // +20: short nights pull the average earlier
   const nights = [], steps = [], workouts = [], daytime = [];
   let ar = 0;
   for (let d = from; d <= to; d = addDays(d, 1)) {

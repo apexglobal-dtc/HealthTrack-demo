@@ -26,7 +26,7 @@ export function Train() {
 
       <div className="card rise">
         <div className="row between">
-          <span className="eyebrow">Today · readiness {d.readiness ?? '--'}</span>
+          <span className="eyebrow">Today · Readiness: {s.rest ? 'Rest' : s.verdict.verdict}</span>
           {!s.rest && <span className={`chip ${VERDICT_CHIP[s.verdict.code]}`}>{s.verdict.verdict}</span>}
         </div>
         {s.rest ? (

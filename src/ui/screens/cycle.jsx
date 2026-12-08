@@ -18,10 +18,10 @@ export function Cycle() {
   if (!c) return <Loading />;
   if (!c.enabled) return (
     <div className="stack">
-      <Back to="profile" label="Profile" />
+      <Back to="progress" label="Progress" />
       <h1 className="page">Cycle tracking</h1>
       <div className="card">
-        <p className="small" style={{ marginTop: 0 }}>Track periods and symptoms, see predictions, and let Recovery account for normal changes across your cycle. Optional, private, and deletable in one tap.</p>
+        <p className="small" style={{ marginTop: 0 }}>Track periods and how you feel, see predictions, and let Recovery account for normal changes across your cycle. Optional, private, and deletable in one tap.</p>
         <div className="field"><label htmlFor="cy-last">When did your last period start?</label><input id="cy-last" type="date" className="input" value={lastStart} max={c.today} onChange={(e) => setLastStart(e.target.value)} /></div>
         <Btn block style={{ marginTop: 12 }} onClick={() => act('setCycle', { enabled: true, ...(lastStart ? { lastPeriodStart: lastStart } : {}) }, 'Cycle tracking on')}>Turn on cycle tracking</Btn>
       </div>
@@ -31,8 +31,8 @@ export function Cycle() {
   const phaseKnown = c.phase && !['hormonal', 'menopause', 'pregnant'].includes(c.lifeStage);
   return (
     <div className="stack">
-      <Back to="profile" label="Profile" />
-      <div className="row between"><h1 className="page" style={{ margin: 0 }}>Cycle</h1><Btn sm onClick={() => go('cycle-log')}><Icon name="plus" size={16} />Log today</Btn></div>
+      <Back to="progress" label="Progress" />
+      <div className="row between"><h1 className="page" style={{ margin: 0 }}>Cycle tracking</h1><Btn sm onClick={() => go('cycle-log')}><Icon name="plus" size={16} />Log today</Btn></div>
       {p ? (
         <div className="card center">
           <div style={{ position: 'relative', width: 240, height: 240, margin: '0 auto' }}>
@@ -78,7 +78,7 @@ export function Cycle() {
         <div className="field" style={{ marginTop: 12 }}><label>Stored</label><Seg value={c.storage} onChange={(v) => act('setCycle', { storage: v }, v === 'device' ? 'Cycle data stays on this device' : 'Encrypted cloud backup on')} options={[['device', 'This device only'], ['cloud', 'Encrypted cloud']]} /></div>
         <div className="divider" />
         {!confirmDel ? <button className="link small" style={{ color: 'var(--coral)' }} onClick={() => setConfirmDel(true)}>Delete all cycle data</button> : (
-          <div className="notice"><div style={{ flex: 1 }}><b>Delete all cycle data?</b><div className="xs">Periods, symptoms and predictions are removed for good.</div><div className="row" style={{ gap: 8, marginTop: 8 }}><Btn sm kind="danger" onClick={async () => { await act('deleteCycleData', {}, 'Cycle data deleted'); go('profile'); }}>Delete</Btn><Btn sm kind="plain" onClick={() => setConfirmDel(false)}>Cancel</Btn></div></div></div>
+          <div className="notice"><div style={{ flex: 1 }}><b>Delete all cycle data?</b><div className="xs">Periods, how you felt and predictions are removed for good.</div><div className="row" style={{ gap: 8, marginTop: 8 }}><Btn sm kind="danger" onClick={async () => { await act('deleteCycleData', {}, 'Cycle data deleted'); go('profile'); }}>Delete</Btn><Btn sm kind="plain" onClick={() => setConfirmDel(false)}>Cancel</Btn></div></div></div>
         )}
       </div>
     </div>
@@ -101,7 +101,7 @@ export function CycleLog() {
       <div className="field"><label htmlFor="cl-date">Date</label><input id="cl-date" type="date" className="input" value={date || ''} max={c.today} onChange={(e) => setDate(e.target.value)} /></div>
       <div className="field"><label>Flow</label>
         <div className="scale">{c.flows.map((f, i) => <button key={f} className={flow === i ? 'on' : ''} onClick={() => setFlow(i)} style={{ fontSize: 12 }}>{f}</button>)}</div></div>
-      <div className="field"><label>Symptoms</label>
+      <div className="field"><label>How you feel</label>
         {c.symptomsList.map((s) => (
           <div key={s.key} className="row between" style={{ padding: '6px 0' }}>
             <span className="small">{s.label}</span>

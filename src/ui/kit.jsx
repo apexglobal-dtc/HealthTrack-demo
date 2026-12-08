@@ -75,6 +75,13 @@ const P = {
   refresh: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6',
   bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
   wave: 'M2 12h4l2-6 4 12 3-9 2 3h5',
+  leafdrop: 'M10 19A6 6 0 0 1 4 13c0-5 6-9 13-9 0 3-.5 5.5-1.5 7.5M4 20c3-3 6-5 9-6.5M18 13s3 3.2 3 5a3 3 0 0 1-6 0c0-1.8 3-5 3-5z',
+  cloud: 'M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z',
+  dial: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 12l4-4M7 12h.01M12 7h.01M17 12h.01',
+  flask: 'M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 14h9',
+  care: 'M12 21s-8-4.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.5-8 11-8 11zM12 9v5M9.5 11.5h5',
+  scale: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.5 9.5a5 5 0 0 1 7 0M12 9.5l1.5-2',
+  book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 5v16M8 7h7',
 };
 export function Icon({ name, size = 22, color = 'currentColor', stroke = 2, fill = 'none', style }) {
   return (
@@ -84,15 +91,22 @@ export function Icon({ name, size = 22, color = 'currentColor', stroke = 2, fill
   );
 }
 
+// Four scored pillars in a fixed order (Sleep, Recovery, Activity, Nutrition). Water is the Hydration half of
+// Nutrition, so it keeps its own blue only for the water vessel. Fitness and Biomarkers are not pillars.
+export const PILLARS = ['sleep', 'recovery', 'activity', 'nutrition'];
 export const PILLAR = {
-  sleep: { name: 'Sleep', icon: 'moon', color: 'var(--sleep)', tint: 'var(--tint-violet)' },
-  recovery: { name: 'Recovery', icon: 'heart', color: 'var(--coral)', tint: 'var(--tint-coral)' },
-  activity: { name: 'Activity', icon: 'pulse', color: 'var(--green)', tint: 'var(--tint-green)' },
-  nutrition: { name: 'Fuel', icon: 'leaf', color: 'var(--amber)', tint: 'var(--tint-amber)' },
-  hydration: { name: 'Hydration', icon: 'drop', color: 'var(--blue)', tint: 'var(--tint-blue)' },
-  fitness: { name: 'Fitness', icon: 'dumbbell', color: 'var(--teal)', tint: 'var(--tint-teal)' },
-  biomarkers: { name: 'Biomarkers', icon: 'file', color: 'var(--navy)', tint: 'var(--tint-blue)' },
+  sleep: { name: 'Sleep', full: 'Sleep & Rest', icon: 'moon', color: 'var(--sleep)', tint: 'var(--tint-sleep)', to: 'sleep' },
+  recovery: { name: 'Recovery', full: 'Recovery & Restoration', icon: 'heart', color: 'var(--coral)', tint: 'var(--tint-coral)', to: 'recovery' },
+  activity: { name: 'Activity', full: 'Activity & Fitness', icon: 'pulse', color: 'var(--green)', tint: 'var(--tint-green)', to: 'activity' },
+  nutrition: { name: 'Nutrition', full: 'Nutrition & Hydration', icon: 'leafdrop', color: 'var(--amber)', tint: 'var(--tint-amber)', to: 'nutrition' },
+  hydration: { name: 'Hydration', full: 'Hydration (part of Nutrition)', icon: 'drop', color: 'var(--blue)', tint: 'var(--tint-blue)', to: 'nutrition' },
+  mind: { name: 'Mind', full: 'Mind & Stress', icon: 'cloud', color: 'var(--mind)', tint: 'var(--tint-mind)', to: 'energy' },
+  cycle: { name: 'Cycle', full: 'Cycle tracking', icon: 'dial', color: 'var(--cycle)', tint: 'var(--tint-cycle)', to: 'cycle' },
+  metabolism: { name: 'Metabolism', full: 'Functional Metabolism', icon: 'flask', color: 'var(--metabolism)', tint: 'var(--tint-metabolism)', to: 'care' },
+  fitness: { name: 'Fitness Score', full: 'Fitness Score', icon: 'dumbbell', color: 'var(--green)', tint: 'var(--tint-green)', to: 'fitness' },
+  biomarkers: { name: 'Foundation', full: 'Biomarker Foundation', icon: 'flask', color: 'var(--metabolism)', tint: 'var(--tint-metabolism)', to: 'labs' },
 };
+export const AREA = PILLAR;
 
 export const bandColor = (name) => ({ Thrive: 'var(--green)', Steady: 'var(--teal)', 'Ease up': 'var(--amber)', Recover: 'var(--coral)' }[name] || 'var(--violet)');
 export const confColor = (c) => (c === 'High' ? 'green' : c === 'Medium' ? 'teal' : 'amber');
