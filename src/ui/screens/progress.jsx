@@ -32,7 +32,7 @@ export function Progress() {
 
           <div className="xs muted" style={{ fontWeight: 700, padding: '4px 4px 0' }}>Context</div>
           <div className="grid2">
-            <button className="tile" onClick={() => go('energy')}>
+            <button className="tile" onClick={() => go('mind')}>
               <span className="ico" style={{ background: PILLAR.mind.tint, color: PILLAR.mind.color, width: 34, height: 34 }}><Icon name="cloud" size={18} /></span>
               <span className="xs muted">Stress this {word}</span>
               <b>{d.mind.word || 'Building'}</b>

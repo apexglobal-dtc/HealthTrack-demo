@@ -122,9 +122,8 @@ function ContextRow({ t }) {
   const { go } = useApp();
   const items = [];
   const stress = t.context?.find((x) => x.key === 'mind');
-  items.push({ key: 'mind', label: 'Stress', value: stress ? stress.text.replace('Stress: ', '') : 'Building', to: 'energy' });
   const mood = t.context?.find((x) => x.key === 'mood');
-  items.push({ key: 'mood', label: 'Mind', value: mood ? mood.text : 'Not logged', sub: 'mood', to: 'energy' });
+  items.push({ key: 'mind', label: 'Mind & Stress', value: stress ? `Stress ${stress.text.replace('Stress: ', '').toLowerCase()}` : 'Stress building', sub: mood ? `Mood ${mood.text.toLowerCase()}` : 'Mood not logged', to: 'mind' });
   if (t.energy) items.push({ key: 'energy', label: 'Energy', value: `${t.energy.now}`, sub: t.energy.band.name, to: 'energy', color: ENERGY_COLOR[t.energy.band.color] });
   const cyc = t.context?.find((x) => x.key === 'cycle');
   if (cyc) items.push({ key: 'cycle', label: 'Cycle', value: cyc.day || cyc.text, sub: cyc.sub, to: 'cycle' });
@@ -134,10 +133,10 @@ function ContextRow({ t }) {
       <div className="row between" style={{ padding: '0 2px 8px' }}><b className="small">Right now</b><span className="xs muted">Context · not scored</span></div>
       <div className="context-seg" role="list">
         {items.map((x) => {
-          const A = PILLAR[x.key === 'energy' || x.key === 'mood' ? 'mind' : x.key];
+          const A = PILLAR[x.key === 'energy' ? 'mind' : x.key];
           return (
             <button key={x.key} role="listitem" className="context-tile" onClick={() => go(x.to)} style={{ '--c': x.color || A.color, '--t': A.tint }}>
-              <span className="row" style={{ gap: 5 }}><Icon name={x.key === 'energy' ? 'bolt' : x.key === 'mood' ? 'brain' : A.icon} size={14} /><span className="xs" style={{ fontWeight: 700 }}>{x.label}</span></span>
+              <span className="row" style={{ gap: 5 }}><Icon name={x.key === 'energy' ? 'bolt' : A.icon} size={14} /><span className="xs" style={{ fontWeight: 700 }}>{x.label}</span></span>
               <b className="small">{x.value}</b>
               {x.sub && <span className="xs muted" style={{ marginTop: -2 }}>{x.sub}</span>}
             </button>

@@ -299,8 +299,8 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       nutritionParts: { fuel: c.nut?.fuel ?? null, hydration: c.nut?.hydration ?? null },
       context: (() => {
         const chips = [];
-        try { const st = stressFor(data, wear, c, t); const w = stressWord(st, c.checkin); if (w) chips.push({ key: 'mind', text: `Stress: ${w}`, to: 'energy' }); } catch (e) { /* no stress reading yet */ }
-        if (c.checkin?.mood != null) chips.push({ key: 'mood', text: ['', 'Low', 'Low', 'Okay', 'Good', 'Great'][Math.round(c.checkin.mood)] || 'Okay', to: 'energy' });
+        try { const st = stressFor(data, wear, c, t); const w = stressWord(st, c.checkin); if (w) chips.push({ key: 'mind', text: `Stress: ${w}`, to: 'mind' }); } catch (e) { /* no stress reading yet */ }
+        if (c.checkin?.mood != null) chips.push({ key: 'mood', text: ['', 'Low', 'Low', 'Okay', 'Good', 'Great'][Math.round(c.checkin.mood)] || 'Okay', to: 'mind' });
         if (c.cyc.enabled && c.cyc.pred) chips.push({ key: 'cycle', text: `Day ${c.cyc.pred.CD}, ${c.cyc.phase?.label === 'estimated' ? 'estimated ' : ''}${(c.cyc.phase?.phase || '').toLowerCase()}`, to: 'cycle', day: `Day ${c.cyc.pred.CD}`, sub: `${c.cyc.phase?.label === 'estimated' ? 'Est. ' : ''}${(c.cyc.phase?.phase || '').toLowerCase()}` });
         if (data.labs.unseen) chips.push({ key: 'labs', text: 'New lab results', to: 'labs' });
         return chips;
@@ -526,7 +526,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       { key: 'mind', word: mindWord || 'Building', source: c.hasWearable ? 'Synced' : c.checkin ? 'Entered by you' : 'Not yet',
         sentence: [en ? `Energy ${en.now} now` : null, said ? `You said: ${said} this morning` : null].filter(Boolean).join('. ') || 'Your check-in sets this until a wearable is connected.',
         series: (() => { try { const out = []; for (const h of hist) { const s = stressFor(data, wear, h, h.date); out.push(s.day ?? null); } return out; } catch (e) { return []; } })(),
-        to: 'energy' },
+        to: 'mind' },
     ];
     if (cyc) context.push({ key: 'cycle', word: `Day ${cyc.pred.CD}`, source: 'Entered by you', sentence: `${cyc.phase?.label === 'estimated' ? 'Estimated ' : ''}${(cyc.phase?.phase || '').toLowerCase()}${cyc.phase?.phase === 'Luteal' ? ': lower HRV is expected' : ''}`.replace(/^./, (x) => x.toUpperCase()), to: 'cycle' });
     const add = [];
@@ -1475,14 +1475,21 @@ Request: ${req}`;
       const d = addDays(t, -i);
       const cd = computeCore(data, wear, d);
       const sd = stressFor(data, wear, cd, d);
-      series.push({ date: d, am: sd.am.value, pm: sd.pm.value, day: sd.day });
+      let en = null; try { en = energyFor(data, wear, cd, d, sd); } catch (err) { en = null; }
+      series.push({ date: d, am: sd.am.value, pm: sd.pm.value, day: sd.day, mood: cd.checkin?.mood ?? null, feltEnergy: cd.checkin?.energy ?? null, energyWake: en?.atWake ?? null, energyLow: en?.curve?.length ? Math.round(Math.min(...en.curve.map((p) => p.v))) : null });
     }
-    series.push({ date: t, am: stress.am.value, pm: stress.pm.value, day: stress.day });
+    series.push({ date: t, am: stress.am.value, pm: stress.pm.value, day: stress.day, mood: c.checkin?.mood ?? null, feltEnergy: c.checkin?.energy ?? null, energyWake: energy?.atWake ?? null, energyLow: null });
     const base = stressBaseline({ daytime: wear.daytime || [], nights: c.asm.nights, date: t });
     const avg7 = mean(series.slice(-8, -1).map((x) => x.day).filter((v) => v != null));
     return {
       date: t, nowMin: nowMin(), stress, energy, series, alert: stressAlert(series),
       stressAvg7: Number.isFinite(avg7) ? Math.round(avg7) : null,
+      mind: (() => {
+        const W = ['', 'Low', 'Low', 'Okay', 'Good', 'Great'];
+        const moods = series.slice(-7).map((x) => x.mood).filter((v) => v != null);
+        const m7 = moods.length ? mean(moods) : null;
+        return { mood: c.checkin?.mood ?? null, moodWord: c.checkin?.mood != null ? W[Math.round(c.checkin.mood)] : null, stressSaid: c.checkin?.stress ?? null, mood7: m7 != null ? Math.round(m7 * 10) / 10 : null, mood7Word: m7 != null ? W[Math.round(m7)] : null, logged7: moods.length };
+      })(),
       baseline: { days: base.days, active: base.active, rhr: base.rhr, hrvReadings: base.hrvReadings },
       device: wear.dayDev ? deviceById(wear.dayDev)?.name : null, hasWearable: c.hasWearable,
       readings: READINGS, versions: { stress: STRESS_VERSION, energy: ENERGY_VERSION },
