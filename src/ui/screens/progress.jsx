@@ -126,9 +126,9 @@ export function Momentum() {
       <Back to="progress" label="Progress" />
       <div className="rise"><div className="eyebrow">Momentum and habit ladder</div><h1 className="page">Small steps, adding up</h1></div>
 
-      <button className="card tap row rise" style={{ textAlign: 'left', gap: 16 }} onClick={() => go('review')}>
+      <button className="card tap row ring-row rise" style={{ textAlign: 'left', gap: 16 }} onClick={() => go('review')}>
         <Ring value={p.momentum} size={96} stroke={10}><b className="num" style={{ fontSize: 26 }}><CountUp to={p.momentum} /></b></Ring>
-        <div style={{ flex: 1 }}>
+        <div>
           <div className="xs muted">Momentum</div>
           <b>{p.momentum >= 80 ? 'Strong and steady' : p.momentum >= 60 ? 'Building' : 'Getting going'}</b>
           <div className="xs muted" style={{ marginTop: 4 }}>{p.rate7}% of One Things done this week · best streak {p.bestStreak} days</div>

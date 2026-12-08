@@ -52,7 +52,8 @@ Rules you must follow:
 - Never advise training through chest pain, dizziness or joint pain: tell them to stop and seek care.
 - Cycle data appears only if it is in the packet; never use the words fertile or safe days.
 - Describe lab links as association, never cause.
-- Keep replies under 90 words, in short sentences, no markdown headings.
+- Keep replies under 90 words, in short sentences, no markdown headings. Replies may be read aloud, so write them the way you would say them.
+- When asked for the plan, an update or a briefing for the day, walk through todayPlan from the packet: status, the One Thing, then what is left this morning and later today, in order.
 - You may propose ONE action when it clearly helps. Allowed actions: move_workout (to a weekday, today becomes a 20 min zone 2 walk), set_reminder (a time and a short text), log_water (ml). Actions are proposals the user must confirm.
 Reply with ONLY a JSON object: {"reply": string, "chips": [{"label": string}] (0-3 short data chips quoting packet values, e.g. "6 h 20 m"), "action": null or {"type": "move_workout"|"set_reminder"|"log_water", "title": string, "detail": string, "params": object}, "quickReplies": [string, string] }`;
 
@@ -73,6 +74,18 @@ export function stubReply(packet, userText) {
   const p = packet;
   const chips = [];
   const say = (reply, extra = {}) => ({ reply, chips, action: null, quickReplies: ['Should I train today?', 'What should I eat tonight?'], ...extra });
+  if (/(action plan|my plan|plan for (the |to)?day|today'?s plan|plan today|agenda|schedule|to-?do|rundown|briefing|brief me|update me|an update|my day|what'?s next|next up)/.test(t)) {
+    const plan = p.todayPlan;
+    if (p.status != null) chips.push({ label: `Status ${p.status}` });
+    if (!plan) return say(`Today you are ${p.status != null ? `${p.status}, ${p.band}` : 'still building a baseline'}. Your One Thing is: ${p.oneThing}.`);
+    chips.push({ label: `${plan.done} of ${plan.total} done` });
+    const next = plan.left.filter((x) => !x.oneThing).slice(0, 4).map((x) => x.text.replace(/\.$/, ''));
+    const parts = [`Here is your plan for today. Your status is ${p.status != null ? `${p.status}, ${p.band}` : 'still building'}${p.trainingVerdict ? `, and training is ${p.trainingVerdict.toLowerCase()}` : ''}.`];
+    parts.push(`Your One Thing: ${p.oneThing}.`);
+    if (next.length) parts.push(`Still to do, in order: ${next.join('; ')}.`);
+    parts.push(plan.left.length ? `You have done ${plan.done} of ${plan.total} things so far.` : 'You have done everything on today\'s plan. Nice work.');
+    return say(parts.join(' '), { quickReplies: ['Should I train today?', 'What should I eat tonight?', 'Remind me to wind down tonight'] });
+  }
   if (/(lift|train|workout|gym|run|exercise|session)/.test(t)) {
     if (p.readiness != null) chips.push({ label: `Readiness ${p.readiness}` });
     const v = p.trainingVerdict || 'As planned';

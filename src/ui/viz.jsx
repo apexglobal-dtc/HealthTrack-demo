@@ -224,7 +224,8 @@ export function ContributionStack({ rows }) {
   const colors = { sleep: 'var(--sleep)', recovery: 'var(--coral)', activity: 'var(--green)', nutrition: 'var(--amber)', hydration: 'var(--blue)' };
   return (
     <div className="stackbar" role="img" aria-label="How each tracker adds up to the status">
-      {rows.filter((r) => r.contrib > 0).map((r) => <i key={r.key} style={{ flexGrow: r.contrib, background: colors[r.key] }} title={`${r.name}: ${r.contrib}`} />)}
+      {/* Bar width = effective weight (always adds up to 100%); points added are shown in the rows (F7.11) */}
+      {rows.filter((r) => r.eff > 0 && r.score != null).map((r) => <i key={r.key} style={{ flexGrow: r.eff, background: colors[r.key] }} title={`${r.name}: weight ${Math.round(r.effPct)}%, adds ${r.contrib} points`} />)}
     </div>
   );
 }

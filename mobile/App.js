@@ -1,22 +1,26 @@
 // Health Track test app: opens the Health Track web app and lets it use this phone's health data
 // (Apple Health or Health Connect) through Open Wearables or Junction. See mobile/README.md.
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, PixelRatio, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import Constants from 'expo-constants';
 import { WebView } from 'react-native-webview';
 import { bridges, phoneSources } from './src/health';
 import { bootScript, handleMessage, parseMessage } from './src/protocol';
+import * as voice from './src/voice';
 
 const HT_URL = Constants.expoConfig?.extra?.htUrl || 'https://demoapp.myhealthtrack.ai';
 const ORIGIN = new URL(HT_URL).origin;
 const VERSION = Constants.expoConfig?.version || '0.1.0';
+// Android scales WebView text with the phone's font size setting. The app's layout is sized for normal text,
+// so allow a little extra for readability but not so much that cards and buttons overflow.
+const TEXT_ZOOM = Math.round(Math.min(Math.max(PixelRatio.getFontScale() || 1, 1), 1.1) * 100);
 
 export default function App() {
   const web = useRef(null);
   const [failed, setFailed] = useState(null);
-  const boot = useMemo(() => bootScript({ platform: Platform.OS, version: VERSION, sources: phoneSources }), []);
+  const boot = useMemo(() => bootScript({ platform: Platform.OS, version: VERSION, sources: phoneSources, voice: true }), []);
 
   const send = useCallback((m) => {
     web.current?.injectJavaScript(`window.__htNative && window.__htNative.receive(${JSON.stringify(m)}); true;`);
@@ -26,7 +30,7 @@ export default function App() {
     const m = parseMessage(e.nativeEvent.data, { pageUrl: e.nativeEvent.url, allowedOrigin: ORIGIN });
     if (!m) return;
     try {
-      const result = await handleMessage(m, { bridges, platform: Platform.OS, version: VERSION, sources: phoneSources, openExternal: (u) => Linking.openURL(u), emit: send });
+      const result = await handleMessage(m, { bridges, platform: Platform.OS, version: VERSION, sources: phoneSources, openExternal: (u) => Linking.openURL(u), emit: send, voice });
       send({ id: m.id, ok: true, result });
     } catch (err) {
       send({ id: m.id, ok: false, error: String(err?.message || err) });
@@ -67,6 +71,7 @@ export default function App() {
           setSupportMultipleWindows
           onError={(e) => setFailed(e.nativeEvent.description || 'No connection')}
           onHttpError={(e) => { if (e.nativeEvent.statusCode >= 500) setFailed(`The server answered ${e.nativeEvent.statusCode}`); }}
+          textZoom={TEXT_ZOOM}
           startInLoadingState
           renderLoading={() => <View style={styles.center}><ActivityIndicator size="large" color="#1F8A7A" /></View>}
           applicationNameForUserAgent={`HealthTrackApp/${VERSION}`}

@@ -5,7 +5,7 @@
 //     eaten out, from a plain-language request. Its picks are validated against allergies and diet,
 //     and the numbers are recomputed here.
 import { FOODS, findFood, mealTotals } from './foods.js';
-import { round } from './util.js';
+import { round, bodyBasis } from './util.js';
 
 // ---------------- ingredient facts ----------------
 const ALLERGENS = {
@@ -33,6 +33,9 @@ const AISLE = {
 };
 const STAPLES = ['olive-oil', 'soy-sauce'];
 export const aisleOf = (id) => Object.keys(AISLE).find((a) => AISLE[a].includes(id)) || 'Other';
+// Ingredients that rule a recipe out for halal or kosher. The library has none today; list them here when added.
+const PORK = ['pork', 'bacon', 'ham', 'pork-sausage'];
+const ALCOHOL = ['wine', 'beer', 'cooking-wine'];
 export const allergensOf = (ids) => Object.keys(ALLERGENS).filter((a) => ids.some((id) => ALLERGENS[a].includes(id)));
 
 // ---------------- recipe library (Health Track kitchen, not AI-generated) ----------------
@@ -76,6 +79,13 @@ for (const r of RECIPES) {
   const ids = r.items.map((i) => i.foodId);
   for (const id of ids) if (!findFood(id)) throw new Error(`Recipe ${r.id}: unknown food ${id}`);
   r.allergens = allergensOf(ids);
+  // Religious diets, checked on ingredients only (no certification): halal = no pork or alcohol;
+  // kosher = no pork or shellfish, and never meat and dairy in the same meal.
+  const pork = ids.some((id) => PORK.includes(id)), alcohol = ids.some((id) => ALCOHOL.includes(id));
+  const shellfish = ALLERGENS.shellfish ? ids.some((id) => ALLERGENS.shellfish.includes(id)) : false;
+  const meatAndDairy = ids.some((id) => MEAT.includes(id)) && ids.some((id) => ALLERGENS.dairy.includes(id));
+  r.halalOk = !pork && !alcohol;
+  r.kosherOk = !pork && !shellfish && !meatAndDairy;
   r.diet = ids.some((id) => MEAT.includes(id)) ? 'meat' : ids.some((id) => SEAFOOD.includes(id)) ? 'pescatarian' : ids.some((id) => ALLERGENS.eggs.includes(id) || ALLERGENS.dairy.includes(id)) ? 'vegetarian' : 'vegan';
   const t = mealTotals(r.items);
   r.base = t;
@@ -93,6 +103,8 @@ export function fitsPerson(r, profile) {
   if (diet === 'vegan' && r.diet !== 'vegan') return false;
   if (diet === 'vegetarian' && !['vegan', 'vegetarian'].includes(r.diet)) return false;
   if (diet === 'pescatarian' && r.diet === 'meat') return false;
+  if (diet === 'halal' && !r.halalOk) return false;
+  if (diet === 'kosher' && !r.kosherOk) return false;
   const al = (profile.allergies || []).map((a) => a.toLowerCase());
   return !r.allergens.some((a) => al.includes(a));
 }
@@ -100,7 +112,8 @@ export function fitsPerson(r, profile) {
 // ---------------- the day's nutrition goal ----------------
 // en: energy need (already includes any calorie-deficit pace and the 1,200/1,500 floor).
 export function nutritionGoal({ profile, en, trainingToday, trainingCode, shortSleep, cyclePhase, labs, waterMl }) {
-  const kg = profile.weightKg || 70;
+  const body = bodyBasis(profile);
+  const kg = body.kg;
   const goals = profile.goals || [];
   const focus = [];
   const add = (tag, why) => { if (!focus.some((f) => f.tag === tag)) focus.push({ tag, why }); };
@@ -125,7 +138,9 @@ export function nutritionGoal({ profile, en, trainingToday, trainingCode, shortS
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   const fiber = Math.round((14 * kcal) / 1000);
   const shares = focus.some((f) => f.tag === 'light') ? { breakfast: 0.27, lunch: 0.38, dinner: 0.25, snack: 0.1 } : { breakfast: 0.25, lunch: 0.35, dinner: 0.3, snack: 0.1 };
-  return { kcal, protein, carbs, fat, fiber, water: waterMl || null, proteinPerKg: ppk, focus, shares };
+  // Without a real weight, protein is shown as an estimated range, never as a precise number.
+  const estimated = body.weightEstimated ? { weight: true, proteinG: body.kgRange.map((x) => Math.round(ppk * x)) } : null;
+  return { kcal, protein, carbs, fat, fiber, water: waterMl || null, proteinPerKg: ppk, focus, shares, estimated };
 }
 
 // ---------------- building a day ----------------

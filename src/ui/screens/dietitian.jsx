@@ -229,7 +229,7 @@ function Settings({ d, onSaved }) {
     } catch (e) { toast(e.message || 'Could not save'); }
     setBusy(false);
   }
-  const kg = d.weightKg || 70;
+  const kg = d.weightKg || null; // no guessed weight: without it the dietitian sees g/kg only
   return (
     <div className="card tint">
       <h3>Your settings for this plan</h3>
@@ -237,7 +237,7 @@ function Settings({ d, onSaved }) {
       <div className="field">
         <label>Protein, g per kg body weight (0.8 to 2.2)</label>
         <input className="input" type="number" step="0.1" min="0.8" max="2.2" inputMode="decimal" placeholder="App rule" value={ppk} onChange={(e) => setPpk(e.target.value)} aria-label="Protein per kg" />
-        {ppk !== '' && Number(ppk) >= 0.8 && Number(ppk) <= 2.2 && <div className="xs muted" style={{ marginTop: 4 }}>About {Math.round(Number(ppk) * kg)} g a day at {kg} kg</div>}
+        {ppk !== '' && Number(ppk) >= 0.8 && Number(ppk) <= 2.2 && <div className="xs muted" style={{ marginTop: 4 }}>{kg ? `About ${Math.round(Number(ppk) * kg)} g a day at ${kg} kg` : 'The member has not shared a weight, so their app shows this as an estimated range.'}</div>}
       </div>
       <div className="field">
         <label>Minimum calories a day (1,000 to 3,000)</label>

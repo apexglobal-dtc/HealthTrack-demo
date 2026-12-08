@@ -80,7 +80,6 @@ export default function App({ platform }) {
   const [radial, setRadial] = useState(false);
   const [themePref, setThemePref] = useState('system');
   const [sysMode, setSysMode] = useState(systemMode());
-  const [pendingTrial, setPendingTrial] = useState(null);
   const scrollRef = useRef(null);
 
   useEffect(() => {
@@ -173,11 +172,12 @@ export default function App({ platform }) {
   const isPro = phase === 'app' && route in PRO_ROUTE_ROLE;
   let body;
   if (phase === 'splash') body = <Splash />;
-  else if (phase === 'welcome') body = <Welcome onSignUp={() => { setPhase('trial'); }} onSignIn={() => { setAuthMode('signin'); setPhase('auth'); }} onDemo={async () => { await auth.demo(); await refreshBoot(); go('today'); setPhase('app'); }} onPro={async () => { if (!(await auth.session())) await auth.demo(); await refreshBoot(); go('pro-signin'); setPhase('app'); }} />;
-  else if (phase === 'trial') body = <Trial onContinue={(billing) => { setPendingTrial(billing); setAuthMode('signup'); setPhase('auth'); }} onBack={() => setPhase('welcome')} />;
+  else if (phase === 'welcome') body = <Welcome onSignUp={() => { setAuthMode('signup'); setPhase('auth'); }} onSignIn={() => { setAuthMode('signin'); setPhase('auth'); }} onDemo={async () => { await auth.demo(); await refreshBoot(); go('today'); setPhase('app'); }} onPro={async () => { if (!(await auth.session())) await auth.demo(); await refreshBoot(); go('pro-signin'); setPhase('app'); }} />;
+  // The free-trial screen comes after the account and the first status, never before (audit decision, PRD 12).
+  else if (phase === 'trial') body = <Trial onContinue={async (billing) => { await call('subscription', { op: 'startTrial', billing }); await refreshBoot(); go('today'); setPhase('app'); }} />;
   else if (phase === 'auth') body = <Auth mode={authMode} setMode={setAuthMode} onBack={() => setPhase('welcome')} onDone={async () => { const b = await refreshBoot(); setPhase(b?.profile ? (authMode === 'signin' ? 'welcomeBack' : 'app') : 'onboarding'); }} />;
   else if (phase === 'welcomeBack') body = <WelcomeBack name={boot?.profile?.name} onYes={() => { go('profile'); setPhase('app'); }} onNo={() => { go('today'); setPhase('app'); }} />;
-  else if (phase === 'onboarding') body = <Onboarding trialBilling={pendingTrial} onDone={async () => { await refreshBoot(); go('today'); setPhase('app'); }} />;
+  else if (phase === 'onboarding') body = <Onboarding onDone={async () => { const b = await refreshBoot(); if (b?.entitlements?.active) { go('today'); setPhase('app'); } else setPhase('trial'); }} />;
   else {
     body = (
       <>
@@ -188,13 +188,13 @@ export default function App({ platform }) {
         </div>
         {!NO_NAV.has(route) && (
           <nav className="nav" aria-label="Main">
-            <button className={tab === 'today' ? 'on' : ''} onClick={() => go('today')}><Icon name="home" />Today</button>
-            <button className={tab === 'progress' ? 'on' : ''} onClick={() => go('progress')}><Icon name="insights" />Progress</button>
+            <button className={tab === 'today' ? 'on' : ''} onClick={() => go('today')}><Icon name="home" /><span className="nav-label">Today</span></button>
+            <button className={tab === 'progress' ? 'on' : ''} onClick={() => go('progress')}><Icon name="insights" /><span className="nav-label">Progress</span></button>
             <button className={`genie-tab ${tab === 'genie' ? 'on' : ''}`} {...hold} aria-label="Health Genie. Press and hold for quick actions">
-              <span className="genie-orb"><img src={asset('genie.png')} alt="" /></span>Health Genie
+              <span className="genie-orb"><img src={asset('genie.png')} alt="" /></span><span className="nav-label"><span className="nav-long">Health </span>Genie</span>
             </button>
-            <button className={tab === 'care' ? 'on' : ''} onClick={() => go('care')}><Icon name="care" />Care</button>
-            <button className={tab === 'profile' ? 'on' : ''} onClick={() => go('profile')}><Icon name="user" />Profile</button>
+            <button className={tab === 'care' ? 'on' : ''} onClick={() => go('care')}><Icon name="care" /><span className="nav-label">Care</span></button>
+            <button className={tab === 'profile' ? 'on' : ''} onClick={() => go('profile')}><Icon name="user" /><span className="nav-label">Profile</span></button>
           </nav>
         )}
         {radial && <Radial onClose={() => setRadial(false)} />}

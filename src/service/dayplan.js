@@ -1,6 +1,6 @@
 // Today's plan by category, and the four daily check-ins (6 AM, 12 PM, 5 PM, 9 PM).
 // Pure functions: they read what the person logged today and adjust the next advice to it.
-import { round, sum, fmtHours } from '../engine/util.js';
+import { round, sum, fmtHours, bodyBasis } from '../engine/util.js';
 
 export const CHECKIN_TIMES = [
   { id: 'morning', at: 6 * 60, label: '6 AM', name: 'Morning check-in', meal: 'Breakfast' },
@@ -65,7 +65,7 @@ export function dayFacts({ date, profile, day, c, session, oneThing, oneThingRec
   const pName = (slot, fb) => { const m = pm(slot); return !m ? fb : m.out ? 'Eating out' : m.name || fb; };
   const pKcal = (slot) => { const m = pm(slot); return !m ? null : m.out ? m.budget : m.totals?.kcal ?? null; };
   const pProt = (slot) => { const m = pm(slot); return m?.totals ? Math.round(m.totals.protein) : null; };
-  const kg = profile.weightKg || 70;
+  const kg = bodyBasis(profile).kg;
   const need = c.en?.need || 2000;
   const proteinGoal = planDay?.goal?.protein || Math.round((proteinPerKg || 1.2) * kg);
   const cutoff = c.bed - 8.8 * 60;
@@ -183,7 +183,7 @@ export function buildCheckins(f, nowMin) {
     adv.push({ kind: 'Also today', icon: 'info', text: other.join(' ') });
     const since = [];
     if (tst != null) since.push({ icon: 'moon', text: `Slept ${fmtHours(tst)} against a need of ${fmtHours(f.sleepNeed)}` });
-    if (f.readiness != null) since.push({ icon: 'heart', text: `Readiness to train ${f.readiness} of 100` });
+    if (f.readiness != null) since.push({ icon: 'heart', text: `Readiness for training: ${f.readiness >= 75 ? 'high' : f.readiness >= 60 ? 'normal' : f.readiness >= 50 ? 'a little low' : 'low, so rest comes first'}` });
     cards.push({ ...CHECKIN_TIMES[0], headline: tst != null && tst < f.sleepNeed - 0.75 ? 'Short night. Go easy and eat a proper breakfast.' : 'Good morning. Here is how to start the day.', since, sinceTitle: 'Overnight', advice: adv, ask: { meal: 'Breakfast', done: has(f, 'Breakfast'), text: 'Snap your breakfast so we can tune lunch' } });
   }
 

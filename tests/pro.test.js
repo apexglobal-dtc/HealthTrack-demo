@@ -4,7 +4,7 @@ import { createService } from '../src/service/service.js';
 import { memoryStore } from '../src/platform/memoryStore.js';
 import { simulatedWearables } from '../src/platform/wearables.js';
 import { stubAI } from '../src/platform/ai-stub.js';
-import { coachAlerts, suggestSession, cleanShare, employerProgram } from '../src/engine/pro.js';
+import { coachAlerts, suggestSession, cleanShare, employerProgram, PRO_ROLES } from '../src/engine/pro.js';
 
 test('care team: opt in with a code, choose what to share, stop sharing', async () => {
   const svc = createService({ store: memoryStore(), wearables: simulatedWearables(), ai: stubAI() });
@@ -51,7 +51,7 @@ test('care team: opt in with a code, choose what to share, stop sharing', async 
 
   // employer sees group totals only
   const e = await svc.employerDash('u1');
-  assert.ok(e.depts.find((d) => d.name === 'Leadership').hidden, 'groups under 10 are hidden');
+  assert.ok(e.depts.find((d) => d.name === 'Leadership').hidden, 'groups under 20 are hidden');
   assert.ok(!JSON.stringify(e).includes('"name":"Maya"'));
 });
 
@@ -60,6 +60,9 @@ test('coach rules and sharing limits', () => {
   assert.equal(suggestSession({ readiness: 45 }), 'rest');
   assert.equal(suggestSession({ readiness: 80, acwr: 1.6 }), 'lighter');
   assert.equal(suggestSession({ readiness: 80, acwr: 1.1 }), 'push');
-  assert.deepEqual(cleanShare('employer', { food: true, activity: true, labs: true, cycle: true }), { food: false, body: false, activity: true, labs: false, cycle: false });
+  assert.deepEqual(cleanShare('employer', { food: true, activity: true, labs: true, cycle: true }), { food: false, body: false, activity: true, labs: false });
+  // Cycle data is never shared with any professional, team or employer (PRD CYC-09).
+  for (const role of ['dietitian', 'coach', 'employer', 'provider']) assert.ok(!('cycle' in cleanShare(role, { cycle: true })), `${role} can never receive cycle data`);
+  assert.equal(PRO_ROLES.employer.minGroup, 20, 'workplace minimum group is 20');
   assert.equal(employerProgram(false).depts.length, 5);
 });

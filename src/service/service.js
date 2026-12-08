@@ -3,12 +3,12 @@
 //  - the Next.js server runs it with Supabase Postgres and real adapters (Open Wearables, Junction)
 // Every method takes the signed-in user's id; storage and adapters are injected.
 
-import { addDays, daysBetween, isoDate, round, mean, sum, uid, fmtHours, minToClock, ageFrom, weekday, clockToMin } from '../engine/util.js';
+import { addDays, daysBetween, isoDate, round, mean, sum, uid, fmtHours, minToClock, ageFrom, weekday, clockToMin, bodyBasis } from '../engine/util.js';
 import { ENGINE_VERSION, WEIGHTS, BANDS, checkinScore, sessionLoad, bandFor } from '../engine/wellness.js';
 import { PRO_ROLES, SHARE, roleByCode, cleanShare, defaultShare, SESSIONS, coachAlerts, suggestSession, sampleAthletes, employerProgram, providerAlerts, samplePatients } from '../engine/pro.js';
 import { predict, phaseOn, SYMPTOMS, FLOWS, cycleLengths } from '../engine/cycle.js';
 import { ACTIONS, LADDER, actionById, habitState, successRate, fill } from '../engine/onething.js';
-import { crfPercentile, fitnessScore, hrZones, loadMetrics, deloadSignals, buildPlan, EXERCISES, e1rm, roundToPlates } from '../engine/fitness.js';
+import { crfPercentile, fitnessScore, hrZones, loadMetrics, deloadSignals, buildPlan, EXERCISES, e1rm, roundToPlates, sessionVerdict } from '../engine/fitness.js';
 import { MARKERS, markerByKey, parseLabText, foundationScore, SAMPLE_LAB_TEXT, markerStatus } from '../engine/foundation.js';
 import { FOODS, findFood, searchFoods, matchFood, mealTotals, nutrientsFor } from '../engine/foods.js';
 import { redFlag, SAFETY_RESPONSES, postCheck, buildPrompt, stubReply } from '../engine/genie.js';
@@ -21,7 +21,7 @@ import { PACES, deficitPlan, deficitSafety, dayDeficit, weekSummary, projection,
 import { learnedMaintenance, projectionRange, plateauCheck, trendWeights, PROTEIN_DEFICIT_G_PER_KG, WL_VERSION } from '../engine/weightloss.js';
 import { stressBaseline, stressDay, stressAlert, stressBand, READINGS, STRESS_VERSION } from '../engine/stress.js';
 import { sleepPressure, energyDay, energyBand, ENERGY_VERSION } from '../engine/energy.js';
-import { computeCore, buildToday, mergeSources, todaysPlanned, nextTrainingDay, mealIdea, factsFor } from './compute.js';
+import { computeCore, buildToday, mergeSources, todaysPlanned, nextTrainingDay, mealIdea, factsFor, gateFor } from './compute.js';
 
 export const PRICING = {
   plus: { monthly: 12.99, yearly: 99.99, name: 'Health Track Plus' },
@@ -96,7 +96,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
   async function completeOnboarding(u, ob) {
     const t = today();
     const profile = {
-      name: ob.name || 'Friend', dob: ob.dob || '1992-05-14', sex: ob.sex || 'prefer_not', heightCm: Number(ob.heightCm) || 170,
+      name: ob.name || 'Friend', dob: ob.dob || null, sex: ob.sex || 'prefer_not', heightCm: Number(ob.heightCm) || null,
       weightKg: ob.weightKg ? Number(ob.weightKg) : null, units: ob.units || 'metric', goals: ob.goals || [], struggles: ob.struggles || [],
       usualBedMin: ob.bedtime ? clockToMin(ob.bedtime) : 23 * 60, usualWakeMin: ob.wake ? clockToMin(ob.wake) : 7 * 60,
       sleepNeedH: ob.sleepNeedH ? Number(ob.sleepNeedH) : null, shiftWork: !!ob.shiftWork, pregnant: !!ob.pregnant,
@@ -312,7 +312,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       hasWearable: c.hasWearable, devices: data.devices, baselineNights, baselineActive: c.base.active,
       checkinDone, checkinPct, checkin: c.checkin,
       cycle: c.cyc.enabled && c.cyc.pred ? { day: c.cyc.pred.CD, phase: c.cyc.phase?.phase, label: c.cyc.phase?.label, next: c.cyc.pred.next } : null,
-      fluid, waterTarget: c.wt, engineVersion: ENGINE_VERSION, evening: hour >= 17,
+      fluid, waterTarget: c.wt, waterRange: c.wtRange, weightEstimated: c.body.weightEstimated, engineVersion: ENGINE_VERSION, evening: hour >= 17,
       entitlements: entitlements(p),
       energy: (() => { try { const st = stressFor(data, wear, c, t); const e = energyFor(data, wear, c, t, st); return e ? { now: e.now, band: e.band, goodUntilMin: e.goodUntilMin, stressPm: st.pm.value, stressAm: st.am.value, said: e.checkinEnergy ? ['', 'very low', 'low', 'okay', 'good', 'great'][e.checkinEnergy] : null } : null; } catch (err) { return null; } })(),
     };
@@ -834,6 +834,23 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const td = buildToday(data, wear, t, data.history);
     const series = (fn, n = 14) => { const out = []; for (let i = n - 1; i >= 0; i--) { const d = addDays(t, -i); const cc = computeCore(data, wear, d); out.push({ date: d, v: fn(cc) }); } return out; };
     const statusSeries = series((cc) => cc.fused.WS);
+    // "This week vs your normal": last 7 days against the 21 days before (Insights = why things moved;
+    // Today stays the single daily scoreboard).
+    const PK = ['sleep', 'recovery', 'activity', 'nutrition', 'hydration'];
+    const days28 = []; for (let i = 0; i < 28; i++) days28.push(computeCore(data, wear, addDays(t, -i)));
+    const avg = (arr) => { const v = arr.filter((x) => x != null); return v.length ? mean(v) : null; };
+    const trend = Object.fromEntries(PK.map((k) => {
+      const wk = avg(days28.slice(0, 7).map((cc) => cc[k]?.score)); const base = avg(days28.slice(7).map((cc) => cc[k]?.score));
+      if (wk == null || base == null) return [k, { word: 'Building', diff: null, arrow: '' }];
+      const diff = round(wk - base, 1);
+      return [k, { word: diff >= 4 ? 'Higher' : diff <= -4 ? 'Lower' : 'Usual', diff, arrow: diff >= 4 ? '↑' : diff <= -4 ? '↓' : '→' }];
+    }));
+    const NAMES = { sleep: 'Sleep', recovery: 'Recovery', activity: 'Activity', nutrition: 'Fuel', hydration: 'Water' };
+    const moved = PK.filter((k) => trend[k].diff != null).sort((a, b) => Math.abs(trend[b].diff) - Math.abs(trend[a].diff)).slice(0, 3)
+      .map((k) => ({ key: k, name: NAMES[k], word: trend[k].word, arrow: trend[k].arrow }));
+    const up = moved.filter((m) => m.word === 'Higher').map((m) => m.name), down = moved.filter((m) => m.word === 'Lower').map((m) => m.name);
+    const weekLine = !moved.length ? 'Your normal builds over the first two weeks.'
+      : `${up.length ? `${up.join(' and ')} ${up.length > 1 ? 'are' : 'is'} above your normal this week. ` : ''}${down.length ? `${down.join(' and ')} ${down.length > 1 ? 'are' : 'is'} below it. ` : ''}${!up.length && !down.length ? 'Everything is close to your normal this week.' : ''}`.trim();
     const sources = (k) => {
       if (k === 'sleep') return c.night ? (c.night.source === 'manual' ? 'Manual' : c.night.estimate ? 'Phone estimate' : 'Synced') : 'Not yet';
       if (k === 'recovery') return c.recovery?.mode === 'phone' ? 'Manual' : c.recovery ? 'Synced' : 'Not yet';
@@ -846,15 +863,15 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const fit = data.train.plan || c.asm.workouts.length ? fitnessScore({ profile: data.profile, today: t, nights: c.asm.nights, workouts: c.asm.workouts, sets: data.train.sets, tests: data.train.tests }) : null;
     return {
       readiness: c.ready, readinessLine: c.ready == null ? 'Check in to see readiness' : c.ready >= 75 ? 'Ready to push today' : c.ready >= 60 ? 'Ready for a balanced day' : c.ready >= 50 ? 'Keep it light today' : 'Rest and recover today',
-      confidence: c.conf, status: c.fused.WS, statusSeries,
+      confidence: c.conf, status: c.fused.WS, statusSeries, week: { line: weekLine, moved }, trainingToday: td.session?.verdict?.verdict || null,
       tiles: [
-        { key: 'sleep', name: 'Sleep', score: c.sleep ? Math.round(c.sleep.score) : null, source: sources('sleep'), detail: c.sleep ? fmtHours(c.sleep.t) : '--' },
-        { key: 'recovery', name: 'Recovery', score: c.recovery ? Math.round(c.recovery.score) : null, source: sources('recovery'), detail: c.recovery?.z != null ? `HRV ${c.recovery.z > 0 ? '+' : ''}${c.recovery.z} SD` : 'Check-in based' },
-        { key: 'activity', name: 'Activity', score: c.activity ? Math.round(c.activity.score) : null, source: sources('activity'), detail: c.activity ? `${c.activity.mvpa7} of 150 min` : '--' },
-        { key: 'nutrition', name: 'Diet and nutrition', score: c.nutrition ? Math.round(c.nutrition.score) : null, source: sources('nutrition'), detail: `${(c.day.meals || []).length} of ${data.profile.usualMeals || 3} meals` },
-        { key: 'hydration', name: 'Hydration', score: c.hydration ? Math.round(c.hydration.score) : null, source: sources('hydration'), detail: `${round(c.fluid / 1000, 1)} of ${round(c.wt / 1000, 1)} L` },
-        { key: 'fitness', name: 'Fitness', score: fit?.FS ?? null, source: fit ? 'Weekly' : 'Not yet', detail: fit ? `${fit.confidence} confidence` : 'Set a training goal' },
-        { key: 'biomarkers', name: 'Biomarkers', score: labs.score, source: labs.score != null ? 'PDF upload' : 'Not yet', detail: labs.score != null ? `Tested ${labs.testDate}` : 'Upload a lab PDF' },
+        { key: 'sleep', name: 'Sleep', trend: trend.sleep, score: c.sleep ? Math.round(c.sleep.score) : null, source: sources('sleep'), detail: c.sleep ? fmtHours(c.sleep.t) : '--' },
+        { key: 'recovery', name: 'Recovery', trend: trend.recovery, score: c.recovery ? Math.round(c.recovery.score) : null, source: sources('recovery'), detail: c.recovery?.z != null ? `HRV ${c.recovery.z > 0 ? '+' : ''}${c.recovery.z} SD` : 'Check-in based' },
+        { key: 'activity', name: 'Activity', trend: trend.activity, score: c.activity ? Math.round(c.activity.score) : null, source: sources('activity'), detail: c.activity ? `${c.activity.mvpa7} of 150 min` : '--' },
+        { key: 'nutrition', name: 'Fuel', trend: trend.nutrition, score: c.nutrition ? Math.round(c.nutrition.score) : null, source: sources('nutrition'), detail: `${(c.day.meals || []).length} of ${data.profile.usualMeals || 3} meals` },
+        { key: 'hydration', name: 'Water', trend: trend.hydration, score: c.hydration ? Math.round(c.hydration.score) : null, source: sources('hydration'), detail: `${round(c.fluid / 1000, 1)} of ${round(c.wt / 1000, 1)} L` },
+        { key: 'fitness', name: 'Fitness Score', score: fit?.FS ?? null, source: fit ? 'Weekly' : 'Not yet', detail: fit ? `${fit.confidence} confidence` : 'Set a training goal' },
+        { key: 'biomarkers', name: 'Foundation', score: labs.score, source: labs.score != null ? 'PDF upload' : 'Not yet', detail: labs.score != null ? `Tested ${labs.testDate}` : 'Upload a lab PDF' },
       ],
       explained: explain(c, td),
       alert: await (async () => { const sa = await statusAt(u, c, t); return { status: sa.snap.WS, at: sa.snap.label, moved: sa.snap.moved, next: sa.next?.label || null }; })(),
@@ -869,7 +886,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       { key: 'recovery', name: 'Recovery', score: c.recovery?.score, w: WEIGHTS.recovery, eff: e.recovery, driver: c.recovery ? (c.recovery.mode === 'wearable' ? `HRV ${c.recovery.z > 0 ? '+' : ''}${c.recovery.z} SD, resting HR ${c.recovery.delta > 0 ? '+' : ''}${c.recovery.delta} bpm vs your normal${c.recovery.CHK != null ? ', check-in ' + Math.round(c.recovery.CHK) : ''}${c.recovery.adjusted ? ' (cycle-adjusted)' : ''}` : `Check-in ${Math.round(c.recovery.CHK ?? c.recovery.score)}${c.recovery.mode === 'calibrating' ? ', baseline still building' : ''}`) : 'Do your morning check-in' },
       { key: 'activity', name: 'Activity', score: c.activity?.score, w: WEIGHTS.activity, eff: e.activity, driver: c.activity ? `${c.activity.steps != null ? c.activity.steps.toLocaleString() + ' steps yesterday, ' : ''}${c.activity.mvpa7} of 150 min this week, ${c.activity.strengthSessions} strength session${c.activity.strengthSessions === 1 ? '' : 's'}` : 'No movement data yet' },
       { key: 'nutrition', name: 'Nutrition', score: c.nut?.score, w: WEIGHTS.nutrition + WEIGHTS.hydration, eff: (e.nutrition || 0) + (e.hydration || 0), driver: c.nut ? [c.nutrition ? `Fuel ${Math.round(c.nutrition.score)} from ${c.nutrition.confirmed + c.nutrition.unconfirmed} of ${c.nutrition.usual} meals (food counts up to 15%, scaled by what you log)` : 'No meals logged yet, so food does not count today', c.hydration ? `water ${round(c.fluid / 1000, 1)} of ${round(c.wt / 1000, 1)} L (10%)` : 'no water logged yet'].join('; ') : 'Log a meal or water to add Nutrition' },
-    ].map((r) => ({ ...r, score: r.score == null ? null : Math.round(r.score), contrib: r.score == null ? 0 : round((r.eff * r.score) / (c.fused.TW || 1), 1), gap: r.score == null ? 0 : round(Math.max(0, 80 - r.score) * r.eff, 2) }));
+    ].map((r) => ({ ...r, effPct: c.fused.TW ? round((100 * r.eff) / c.fused.TW, 1) : 0, score: r.score == null ? null : Math.round(r.score), contrib: r.score == null ? 0 : round((r.eff * r.score) / (c.fused.TW || 1), 1), gap: r.score == null ? 0 : round(Math.max(0, 80 - r.score) * r.eff, 2) }));
     const lever = rows.slice().sort((a, b) => b.gap - a.gap)[0];
     return {
       status: c.fused.WS, raw: c.fused.RAW, TW: c.fused.TW, rows, cap: c.fused.capped ? { value: c.fused.CAP, reason: c.fused.capReason } : null, eligible: c.fused.eligible,
@@ -901,7 +918,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       hrv: nights.map((n) => ({ date: n.date, v: n.hrv })), rhr: nights.map((n) => ({ date: n.date, v: n.rhr })),
       hrvBand: c.base.hrvBaselineMs ? [round(Math.exp(Math.log(c.base.hrvBaselineMs) - c.base.hrvSigma), 1), round(Math.exp(Math.log(c.base.hrvBaselineMs) + c.base.hrvSigma), 1)] : null,
       rhrBand: c.base.rhrBaseline ? [round(c.base.rhrBaseline - c.base.rhrSigma, 1), round(c.base.rhrBaseline + c.base.rhrSigma, 1)] : null,
-      cycle: c.cyc.enabled && c.cyc.phase?.phase === 'Luteal' ? { learned: !!c.cyc.shift, note: c.cyc.shift ? `Luteal phase: resting heart rate up to ${c.cyc.shift.dRhr} bpm higher is normal for you, so Recovery adjusts for it.` : 'Luteal phase: resting heart rate often runs a little higher now. After 2 cycles we learn your own shift.' } : null,
+      cycle: c.cycLinked && c.cyc.phase?.phase === 'Luteal' ? { learned: !!c.cyc.shift, note: c.cyc.shift ? `Luteal phase: resting heart rate up to ${c.cyc.shift.dRhr} bpm higher is normal for you, so Recovery adjusts for it.` : 'Luteal phase: resting heart rate often runs a little higher now. After 2 cycles we learn your own shift.' } : null,
       checkin: c.checkin, hasWearable: c.hasWearable,
     };
   }
@@ -915,7 +932,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     if (steps == null && isToday) steps = Math.round((c.asm.stepsByDate[addDays(t, -1)] || 4000) * Math.min(1, Math.max(0, (now().getHours() - 6) / 14)));
     const wk = c.asm.workouts.filter((w) => w.date === d && (!isToday || (w.startMin ?? 0) + (w.minutes || 0) <= nm));
     const activeKcal = data.days[d]?.activeKcal ?? null;
-    return caloriesBurned({ REE: c.en.REE, weightKg: data.profile.weightKg, steps, workouts: wk, activeKcal, dayFraction: isToday ? nm / 1440 : 1 });
+    return caloriesBurned({ REE: c.en.REE, weightKg: bodyBasis(data.profile).kg, steps, workouts: wk, activeKcal, dayFraction: isToday ? nm / 1440 : 1 });
   }
 
   async function nutritionDay(u, { date } = {}) {
@@ -925,7 +942,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const meals = c.day.meals || [];
     const tot = { kcal: sum(meals.map((m) => m.kcal)), protein: sum(meals.map((m) => m.protein)), carbs: sum(meals.map((m) => m.carbs || 0)), fat: sum(meals.map((m) => m.fat || 0)), fiber: sum(meals.map((m) => m.fiber)) };
     const showCalories = data.profile.edScreenPassed && !data.profile.edFlag;
-    const kg = data.profile.weightKg || 70;
+    const kg = bodyBasis(data.profile).kg;
     const pt = data.train.plan?.proteinGPerKg || 1.2;
     const idea = mealIdea(data.profile, c.nutrition, c.en);
     const days7 = [];
@@ -933,11 +950,12 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     return {
       date: t, meals: meals.map((m) => ({ ...m, items: m.items.map((i) => ({ ...i, name: findFood(i.foodId)?.name })) })),
       totals: Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, round(v)])),
-      targets: { kcal: c.en.need, protein: round(pt * kg), carbsRange: [round(0.45 * c.en.need / 4), round(0.6 * c.en.need / 4)], fat: round(0.3 * c.en.need / 9), fiber: round(14 * c.en.need / 1000) },
+      weightEstimated: c.body.weightEstimated,
+      targets: { kcal: c.en.need, protein: round(pt * kg), proteinRange: c.body.weightEstimated ? c.body.kgRange.map((x) => round(pt * x)) : null, carbsRange: [round(0.45 * c.en.need / 4), round(0.6 * c.en.need / 4)], fat: round(0.3 * c.en.need / 9), fiber: round(14 * c.en.need / 1000) },
       kcalRange: meals.length ? [sum(meals.map((m) => m.kcalLow || m.kcal)), sum(meals.map((m) => m.kcalHigh || m.kcal))] : null,
       score: c.nutrition, showCalories, idea: { ...idea, ...mealTotals(idea.items), items: idea.items.map((i) => ({ ...i, name: findFood(i.foodId)?.name })) },
       burn: (() => { const b = burnFor(data, c, t); const eatenK = meals.length ? round(tot.kcal) : 0; return { ...b, eaten: eatenK, net: energyBalance({ eatenKcal: eatenK, burnedKcal: b.total }), fullDay: data.profile.weightGoal === 'lose' ? round(c.en.REE * c.en.AF) : round(c.en.need) }; })(),
-      water: { fluid: c.fluid, target: c.wt, logs: c.day.water || [] }, caffeine: { logs: c.day.caffeine || [], cutoffMin: c.bed - 8.8 * 60, bed: c.bed }, days7,
+      water: { fluid: c.fluid, target: c.wt, range: c.wtRange, logs: c.day.water || [] }, caffeine: { logs: c.day.caffeine || [], cutoffMin: c.bed - 8.8 * 60, bed: c.bed }, days7,
       pillar: c.nut, hydration: c.hydration, alcohol: c.day.alcohol || 0, lateCaffeine: !!c.nutrition?.lateCaf,
       targetsNote: data.profile.targetsNote && data.profile.targetsNote.date >= addDays(t, -1) ? data.profile.targetsNote : null,
     };
@@ -956,7 +974,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       profile: data.profile, en: c.en, trainingToday: !!planned,
       trainingCode: planned ? (isToday && c.ready != null ? (c.ready >= 80 ? 'push' : c.ready < 50 ? 'lighter' : 'planned') : 'planned') : null,
       shortSleep: isToday && c.night?.tstH != null && c.night.tstH < (c.N?.N || 7.5) - 1,
-      cyclePhase: isToday ? (c.cyc?.phase?.phase || null) : null, labs: labFlags(data), waterMl: isToday ? c.wt : null,
+      cyclePhase: isToday && c.cycLinked ? (c.cyc?.phase?.phase || null) : null, labs: labFlags(data), waterMl: isToday ? c.wt : null,
     });
   }
   function loggedSlots(data, d) {
@@ -1232,7 +1250,7 @@ Request: ${req}`;
     care.referrals ||= [];
     return care;
   }
-  const roleView = (r) => ({ id: r.id, label: r.label, product: r.product, tier: r.tier, status: r.status, person: r.person, asks: r.asks, never: r.never, pitch: r.pitch, groupOnly: !!r.groupOnly, minGroup: r.minGroup || null, actions: r.actions, alerts: r.alerts, route: r.route, email: r.email });
+  const roleView = (r) => ({ id: r.id, label: r.label, product: r.product, tier: r.tier, status: r.status, person: r.person, asks: r.asks, optional: r.optional || [], never: r.never, pitch: r.pitch, groupOnly: !!r.groupOnly, minGroup: r.minGroup || null, actions: r.actions, alerts: r.alerts, route: r.route, email: r.email });
   async function careTeam(u) {
     const care = await careDoc(u);
     const rd = await rdDoc(u);
@@ -1425,7 +1443,7 @@ Request: ${req}`;
   }
   const minToClock24 = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
-  // ---------------- Stress (F9) and Energy (F10) ----------------
+  // ---------------- Stress (F13) and Energy (F14) ----------------
   function stressFor(data, wear, c, date) {
     const isToday = date === today();
     const base = stressBaseline({ daytime: wear.daytime || [], nights: c.asm.nights, date });
@@ -1488,7 +1506,7 @@ Request: ${req}`;
     const startWeek = enabled && p.deficitStartedAt ? Math.max(1, Math.floor(daysBetween(p.deficitStartedAt, t) / 7) + 1) : 1;
     // targets from the learned maintenance, same pace rules and floor
     const paces = paceOptions.map((x) => {
-      const target = Math.max(calorieFloor(p.sex), round(Math.max(lm.tdee * (1 - x.pct), lm.tdee - (0.01 * (p.weightKg || 70) * 7700) / 7)));
+      const target = Math.max(calorieFloor(p.sex), round(Math.max(lm.tdee * (1 - x.pct), lm.tdee - (0.01 * bodyBasis(p).kg * 7700) / 7)));
       const range = p.targetWeightKg ? projectionRange({ weightKg: weightNow, targetKg: p.targetWeightKg, intake: target, tdee: lm.tdee, AF, startWeek, today: t }) : null;
       const first = projectionRange({ weightKg: weightNow, targetKg: weightNow - 50, intake: target, tdee: lm.tdee, AF, startWeek, today: t });
       return { id: x.id, target, daily: round(lm.tdee - target), firstMonthKg: first?.firstMonthKg ?? null, range };
@@ -1594,6 +1612,15 @@ Request: ${req}`;
   }
 
   // ---------------- Health Genie ----------------
+  // Today's plan for Health Genie: what is left to do, in order, for spoken or written updates
+  function summarizePlan(cats) {
+    if (!cats) return null;
+    const left = [];
+    for (const when of ['AM', 'PM']) for (const cat of cats) for (const it of cat.items) if (!it.done && it.when === when) left.push({ area: cat.name, when, text: it.text, oneThing: !!it.oneThing });
+    const done = cats.reduce((n, c) => n + c.done, 0), total = cats.reduce((n, c) => n + c.total, 0);
+    return { done, total, goals: cats.map((c) => `${c.name}: ${c.goal}`), left };
+  }
+
   async function geniePacket(u) {
     const { data, wear } = await ctx(u);
     const t = today();
@@ -1612,12 +1639,15 @@ Request: ${req}`;
       stepsYesterday: c.activity?.steps ?? null, stepTarget: c.activity?.target ?? null, aerobicMinutes7d: c.activity?.mvpa7 ?? null,
       oneThing: td.oneThing?.title || 'Check in first', oneThingWhy: td.oneThing?.why || null, focusHabit: td.habit.focus ? actionById(td.habit.focus.actionId)?.title : null,
       trainingVerdict: td.session?.verdict?.verdict, sessionNote: td.session?.verdict?.note, plannedSession: planned?.name || null,
+      trainingGate: td.session?.verdict?.gate || null, sessionOptionsToday: (td.session?.verdict?.allowed || []).join(', ') || null,
       nextTrainingDay: new Date(nextDay + 'T12:00').toLocaleDateString('en-US', { weekday: 'long' }),
-      proteinSoFar: round(c.nutrition?.protein || 0), proteinTarget: round((data.train.plan?.proteinGPerKg || 1.2) * (data.profile.weightKg || 70)),
+      proteinSoFar: round(c.nutrition?.protein || 0), proteinTarget: round((data.train.plan?.proteinGPerKg || 1.2) * bodyBasis(data.profile).kg),
+      targetsEstimated: c.body.weightEstimated ? 'Weight not given: protein and water targets are estimated ranges. Suggest adding weight in Profile.' : null,
       fluidMl: c.fluid, waterTargetMl: c.wt, windDown: minToClock(c.bed - 20),
       allergies: (data.profile.allergies || []).join(', ') || null, goals: data.memory.goals.map((g) => g.text), constraints: data.memory.constraints.map((g) => g.text), tone: data.memory.preferences?.tone,
-      cycle: consentCycle && c.cyc.pred ? { day: c.cyc.pred.CD, phase: c.cyc.phase?.phase, label: c.cyc.phase?.label, next: c.cyc.pred.next, normalNote: c.cyc.phase?.phase === 'Luteal' ? 'A slightly higher resting heart rate is normal for this phase.' : '' } : null,
+      cycle: consentCycle && c.cycLinked && c.cyc.pred ? { day: c.cyc.pred.CD, phase: c.cyc.phase?.phase, label: c.cyc.phase?.label, next: c.cyc.pred.next, normalNote: c.cyc.phase?.phase === 'Luteal' ? 'A slightly higher resting heart rate is normal for this phase.' : '' } : null,
       foundation: labs.score != null ? { score: labs.score, date: labs.testDate, worthALook: labs.rows.filter((r) => r.status === 'Worth a look').map((r) => r.name).join(', ') || null } : null,
+      todayPlan: await (async () => { try { return summarizePlan((await getToday(u)).planCategories); } catch (err) { return null; } })(),
       ...(() => { try { const st = stressFor(data, wear, c, t); const e = energyFor(data, wear, c, t, st); return { energyNow: e?.now ?? null, energyBand: e?.band?.name ?? null, energyGoodUntil: e?.goodUntilMin != null ? minToClock(e.goodUntilMin) : null, stressAm: st.am.value, stressPm: st.pm.value, stressDay: st.day }; } catch (err) { return {}; } })(),
     };
   }
@@ -1860,6 +1890,13 @@ Request: ${req}`;
   async function overrideSession(u, { code }) {
     const tr = (await store.get(u, 'train')) || structuredClone(EMPTY.train);
     const labels = { push: 'Push', planned: 'As planned', lighter: 'Lighter', rest: 'Rest' };
+    // The training gate (F12.24) decides which overrides are allowed today.
+    const { data, wear } = await ctx(u);
+    const c = computeCore(data, wear, today());
+    const v = sessionVerdict(c.ready, gateFor(data, c));
+    if (!v.allowed.includes(code)) {
+      throw new Error(v.gate === 'hard' ? 'Training is paused today and cannot be overridden.' : `Today allows: ${v.allowed.map((k) => labels[k]).join(', ')}.`);
+    }
     tr.overrides = { ...(tr.overrides || {}), [today()]: { code, verdict: labels[code], reason: 'user override', at: now().toISOString() } }; // override is logged (FIT-04)
     await save(u, 'train', tr);
     return { ok: true };
@@ -1870,7 +1907,7 @@ Request: ${req}`;
     const age = ageFrom(p.dob, today());
     let vo2;
     if (method === 'cooper') vo2 = (Number(value) - 504.9) / 44.73; // F12.4
-    else vo2 = 132.853 - 0.0769 * (p.weightKg || 70) * 2.2046 - 0.3877 * age + 6.315 * (p.sex === 'male' ? 1 : 0) - 3.2649 * Number(minutes) - 0.1565 * Number(endHr);
+    else vo2 = 132.853 - 0.0769 * bodyBasis(p).kg * 2.2046 - 0.3877 * age + 6.315 * (p.sex === 'male' ? 1 : 0) - 3.2649 * Number(minutes) - 0.1565 * Number(endHr);
     tr.tests = [...(tr.tests || []), { date: today(), method: method === 'cooper' ? 'Cooper 12-minute run' : 'Rockport 1-mile walk', vo2: round(vo2, 1) }];
     await save(u, 'train', tr);
     return { vo2: round(vo2, 1) };
@@ -1933,7 +1970,7 @@ Request: ${req}`;
     return {
       enabled: true, storage: cy.storage, lifeStage: cy.lifeStage, pred, phase: c.cyc.phase, shift: c.cyc.shift, SB: c.cyc.SB, notices: c.cyc.notices,
       today: t, todayFlow: cy.flow?.[t] ?? 0, todaySymptoms: cy.symptoms?.[t] || {}, days, periods: cy.periods, symptomsList: SYMPTOMS, flows: FLOWS,
-      recoveryNote: c.cyc.phase?.phase === 'Luteal' ? (c.cyc.shift ? `Luteal phase: Recovery is adjusted for your usual +${c.cyc.shift.dRhr} bpm resting heart rate.` : 'Luteal phase: some rise in resting heart rate is expected. After 2 cycles Recovery adjusts for your own shift.') : null,
+      recoveryNote: !c.cycLinked ? 'On this phone only: cycle data stays here for tracking and predictions. Phase-aware Recovery, cycle-aware One Thing and Genie need encrypted sync.' : c.cyc.phase?.phase === 'Luteal' ? (c.cyc.shift ? `Luteal phase: Recovery is adjusted for your usual +${c.cyc.shift.dRhr} bpm resting heart rate.` : 'Luteal phase: some rise in resting heart rate is expected. After 2 cycles Recovery adjusts for your own shift.') : null,
       entitlements: entitlements(data.profile),
     };
   }

@@ -1,5 +1,6 @@
 // Registered dietitian (RD) dashboard: alert rules, dietitian settings on a member's plan,
 // and the sample members used in the demo. Health Track 1.0 "Plus + Dietitian".
+import { bodyBasis } from './util.js';
 
 const round = (x, d = 0) => { const f = 10 ** d; return Math.round(x * f) / f; };
 
@@ -25,7 +26,7 @@ export function cleanSettings(s = {}) {
 export function applyDietitian(goal, rd, profile) {
   if (!rd || !rd.settings) return goal;
   const s = rd.settings;
-  const kg = profile?.weightKg || 70;
+  const kg = bodyBasis(profile).kg;
   const g = { ...goal, focus: [...goal.focus], setBy: [] };
   const who = rd.dietitian?.name || 'your dietitian';
   if (s.kcalFloor && g.kcal < s.kcalFloor) {

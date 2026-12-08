@@ -121,3 +121,15 @@ test('service: demo persona has energy, two stress readings and learned maintena
   const g = await svc.geniePacket('u1');
   assert.ok(g.energyNow != null);
 });
+
+test('Health Genie answers "what is my plan for today" from the day plan', async () => {
+  const { stubReply } = await import('../src/engine/genie.js');
+  const packet = { status: 68, band: 'Steady', trainingVerdict: 'As planned', oneThing: 'Switch to decaf after 2 PM',
+    todayPlan: { done: 2, total: 6, left: [{ text: 'Reach 1 L by lunch', when: 'AM' }, { text: 'Switch to decaf after 2 PM', when: 'PM', oneThing: true }, { text: 'In bed around 10:30 PM', when: 'PM' }] } };
+  const r = stubReply(packet, "What's my plan for today?");
+  assert.match(r.reply, /plan for today/);
+  assert.match(r.reply, /One Thing: Switch to decaf/);
+  assert.match(r.reply, /Still to do, in order: Reach 1 L by lunch; In bed around 10:30 PM\./);
+  assert.match(r.reply, /2 of 6/);
+  assert.match(stubReply(packet, 'Give me an update').reply, /plan for today/);
+});

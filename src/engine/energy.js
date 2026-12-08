@@ -1,4 +1,4 @@
-// Energy (Formulas F10): one 5 to 100 gauge that falls through the day.
+// Energy (Formulas F14): one 5 to 100 gauge that falls through the day.
 // Two-process model of sleep regulation (Borbely 2022), time constants from Skeldon et al.:
 //   S_wake = S_bed x e^(-TST / 4.2)                    sleep pressure left at waking
 //   S(t)   = 1 - (1 - S_wake) x e^(-t / 18.2)          t = hours awake
@@ -12,7 +12,7 @@
 import { round, clamp, addDays } from './util.js';
 import { MET } from './burn.js';
 
-export const ENERGY_VERSION = 'F10 v1';
+export const ENERGY_VERSION = 'F14 v1';
 export const TAU_RISE = 18.2;
 export const TAU_FALL = 4.2;
 

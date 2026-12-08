@@ -28,7 +28,7 @@ export function StatusExplained() {
             <div key={r.key} className="item" style={{ alignItems: 'flex-start' }}>
               <span className="ico" style={{ background: PILLAR[r.key].tint, color: PILLAR[r.key].color }}><Icon name={PILLAR[r.key].icon} /></span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="row between"><b>{r.name}</b><span className="num"><b>{r.score ?? '--'}</b> <span className="xs muted" title="This tracker's share of your status">counts {Math.round(r.eff * 100)}%</span></span></div>
+                <div className="row between"><b>{r.name}</b><span className="num"><b>{r.score ?? '--'}</b> <span className="xs muted" title="Effective weight (bar width) and points this tracker adds to your status">weight {Math.round(r.effPct)}% · adds {r.contrib} pts</span></span></div>
                 <div className="xs muted">{r.driver}</div>
                 {r.eff < r.w && <div className="xs" style={{ color: 'var(--amber)' }}>Counts {Math.round(r.eff * 100)}% instead of {Math.round(r.w * 100)}% because data is partial</div>}
               </div>
@@ -235,6 +235,7 @@ export function Nutrition() {
       </div>
       <div className="card">
         <h3>Protein, last 7 days</h3>
+        {tg.proteinRange && <div className="xs muted" style={{ marginBottom: 6 }}>Target about {tg.proteinRange[0]}–{tg.proteinRange[1]} g (estimated). <button className="link xs" onClick={() => go('setup', { only: ['about'], back: 'nutrition' })}>Add your weight</button> for a personal target.</div>}
         <CapsuleBars items={d.days7.map((x) => ({ label: dayName(x.date).slice(0, 1), v: x.protein }))} target={tg.protein} fmt={(v) => `${v ?? 0} g`} />
       </div>
       <p className="xs muted">Calories are shown as ranges because photos and portions are estimates. Food values from USDA FoodData Central (rounded).</p>

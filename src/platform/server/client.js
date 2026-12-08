@@ -1,5 +1,6 @@
 // Browser side of the server build: Supabase Auth for accounts, /api/rpc for every app call.
 import { createClient } from '@supabase/supabase-js';
+import { voiceDictate, voiceSpeak } from '../voice.js';
 
 export function createServerPlatform({ url, anonKey }) {
   // A password-reset email link lands here with type=recovery in the URL (hash for the default flow,
@@ -61,7 +62,9 @@ export function createServerPlatform({ url, anonKey }) {
     mode: 'server',
     aiLabel: null, // set after bootstrap
     wearablesLabel: 'Open Wearables or Junction when configured, otherwise simulated',
-    download: null, dictate: null, speak: null,
+    download: null,
+    get dictate() { return voiceDictate(); },
+    get speak() { return voiceSpeak(); },
   };
   return { call: async (m, a) => { const r = await call(m, a); if (m === 'bootstrap') info.aiLabel = r?.ai ? 'Claude' : null; return r; }, auth, info };
 }

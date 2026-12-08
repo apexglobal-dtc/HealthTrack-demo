@@ -62,7 +62,7 @@ body { background: var(--page-bg); color: var(--page-fg); font-family: var(--fon
 }
 
 /* ---------- app shell ---------- */
-.ht { position: relative; height: 100%; overflow: hidden; background: var(--wash); color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.4; font-feature-settings: 'tnum' 0; }
+.ht { position: relative; height: 100%; overflow: hidden; overflow: clip; background: var(--wash); color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.4; font-feature-settings: 'tnum' 0; }
 .ht * { box-sizing: border-box; }
 :where(.ht) button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
 .ht button:focus-visible, .ht a:focus-visible, .ht input:focus-visible, .ht select:focus-visible, .ht textarea:focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; }
@@ -189,6 +189,7 @@ textarea.input { height: auto; padding: 12px 14px; }
 .chatbar { position: absolute; left: 16px; right: 16px; bottom: 104px; display: flex; gap: 8px; align-items: center; padding: 6px; border-radius: 99px; background: var(--surface); box-shadow: var(--shadow); z-index: 15; }
 .chatbar input { flex: 1; border: 0; background: transparent; height: 44px; padding: 0 14px; outline: none; min-width: 0; }
 .chatbar .send { width: 44px; height: 44px; border-radius: 99px; background: var(--violet); color: var(--onprimary); display: flex; align-items: center; justify-content: center; flex: none; }
+.chatbar .send.listening { background: var(--coral); animation: breathe 1.2s ease-in-out infinite; }
 .typing span { display: inline-block; width: 7px; height: 7px; border-radius: 9px; background: var(--faint); margin-right: 4px; animation: blink 1s infinite; }
 .typing span:nth-child(2) { animation-delay: .15s; } .typing span:nth-child(3) { animation-delay: .3s; }
 @keyframes blink { 50% { opacity: .2; } }
@@ -413,3 +414,32 @@ textarea.input { height: auto; padding: 12px 14px; }
 :where(.ht) .ci-time:disabled { opacity: .85; border-style: dashed; }
 :where(.ht) .ci-time-input { min-width: 76px; padding: 3px 6px; border-radius: 10px; border: 1.5px solid var(--c); font: inherit; font-size: 13px; background: var(--surface); color: var(--text); }
 :where(.ht) .chip.on-due { background: var(--c); color: #fff; }
+
+/* ---------- real phones (kept last so these win over the base rules above) ---------- */
+@media (max-width: 520px) {
+  /* On a real phone the phone shows its own status bar: drop the drawn one and keep clear of the notch */
+  .statusbar { height: max(10px, env(safe-area-inset-top, 0px)); }
+  .statusbar > *, .statusbar .icons { display: none; }
+  .nav { height: auto; min-height: 72px; padding: 6px 4px max(8px, env(safe-area-inset-bottom, 0px)); }
+  .nav button { font-size: 11px; white-space: nowrap; min-width: 0; }
+  .nav .genie-tab { top: -6px; }
+  .genie-orb { width: 58px; height: 58px; }
+  .genie-orb img { width: 38px; height: 38px; }
+  .chatbar, .toast { bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+  .scroll:not(.noNav):not(.pro) { padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ---------- large text and zoomed phones ----------
+   Android's font size and zoom settings shrink the page's usable width to around 300px.
+   A ring and its text sit side by side while there is room, otherwise the text moves below. */
+.ring-row { flex-wrap: wrap; justify-content: center; }
+.ring-row > :last-child { flex: 1 1 110px; min-width: 0; }
+.nav-label { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 400px) { .nav-long { display: none; } }
+@media (max-width: 330px) {
+  .nav button { font-size: 10px; gap: 2px; }
+  .genie-orb { width: 52px; height: 52px; }
+  .genie-orb img { width: 34px; height: 34px; }
+  .scroll { padding-left: 14px; padding-right: 14px; }
+  h1.page { font-size: 26px; }
+}

@@ -11,6 +11,8 @@ const HEALTH_CONNECT = [
   'READ_HEALTH_DATA_IN_BACKGROUND',
 ].map((p) => `android.permission.health.${p}`);
 
+const MIC_TEXT = 'Health Track uses the microphone only while you talk to Health Genie.';
+const SPEECH_TEXT = 'Health Track turns what you say to Health Genie into text.';
 const HEALTH_TEXT = 'Health Track reads your sleep, heart rate, HRV, steps and workouts to score your sleep, recovery, stress and energy. It never writes to Apple Health.';
 
 module.exports = {
@@ -27,12 +29,12 @@ module.exports = {
     ios: {
       bundleIdentifier: BUNDLE_ID,
       supportsTablet: false,
-      infoPlist: { NSHealthShareUsageDescription: HEALTH_TEXT, ITSAppUsesNonExemptEncryption: false },
+      infoPlist: { NSHealthShareUsageDescription: HEALTH_TEXT, NSMicrophoneUsageDescription: MIC_TEXT, NSSpeechRecognitionUsageDescription: SPEECH_TEXT, ITSAppUsesNonExemptEncryption: false },
     },
     android: {
       package: BUNDLE_ID,
       adaptiveIcon: { foregroundImage: './assets/icon.png', backgroundColor: '#FFFFFF' },
-      permissions: [...HEALTH_CONNECT, 'android.permission.SCHEDULE_EXACT_ALARM'],
+      permissions: [...HEALTH_CONNECT, 'android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.RECORD_AUDIO'],
     },
     extra: { htUrl: HT_URL, eas: { projectId: process.env.EAS_PROJECT_ID || '39db8f1e-1981-445b-bf71-7d50dc406871' } },
     plugins: [
@@ -41,6 +43,7 @@ module.exports = {
       ['open-wearables', { healthShareUsage: HEALTH_TEXT, healthUpdateUsage: 'Health Track does not write health data.' }],
       '@tryvital/vital-core-react-native',
       ['@tryvital/vital-health-react-native', { healthSharePermission: HEALTH_TEXT }],
+      ['expo-speech-recognition', { microphonePermission: MIC_TEXT, speechRecognitionPermission: SPEECH_TEXT }],
       './plugins/withMavenLocal',
       './plugins/withVitalMainActivity',
     ],

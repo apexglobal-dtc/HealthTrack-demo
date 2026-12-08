@@ -22,14 +22,14 @@ export function Today() {
       <div className="card rise" style={{ animationDelay: '.05s' }}>
         <h2 style={{ margin: 0, fontSize: 19, letterSpacing: '-.01em' }}>Your Wellness Status for {longDate(t.date)}</h2>
         <span className="row wrap" style={{ gap: 6, marginTop: 8 }}><SimBadge show={sim} /><span className={`chip ${confColor(t.confidence)}`} style={{ padding: '3px 10px', fontSize: 12 }}>{t.confidence} confidence</span></span>
-        <div className="row" style={{ gap: 18, marginTop: 10 }}>
+        <div className="row ring-row" style={{ gap: 18, marginTop: 10 }}>
           <button onClick={() => go('status')} aria-label="How your status is made">
             <Ring value={t.status} size={150} stroke={15} dashed={!t.eligible}>
               <div className="num" style={{ fontSize: 46, fontWeight: 800, lineHeight: 1 }}>{t.status != null ? <CountUp to={t.status} /> : '--'}</div>
               <div style={{ fontWeight: 700, fontSize: 14, color: bandColor(t.band?.name) }}>{t.band?.name || 'Building'}</div>
             </Ring>
           </button>
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div>
             <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: '-.01em' }}>{t.band?.advice || 'Getting to know you'}</div>
             <p className="small" style={{ margin: '6px 0' }}>{t.reason}</p>
             {t.vsAvg != null && <div className="xs muted">{t.vsAvg === 0 ? 'Same as your 7-day average' : `${t.vsAvg > 0 ? '+' : ''}${t.vsAvg} vs your 7-day average`}</div>}

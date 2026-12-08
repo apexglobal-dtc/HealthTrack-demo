@@ -1,27 +1,38 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp, useLoad, Icon, Btn, Back, Loading, Locked, asset } from '../kit.jsx';
+import { stopSpeaking } from '../../platform/voice.js';
 
-const STARTERS = ['Should I train today?', 'Why is my status what it is?', 'What should I eat tonight?', 'How can I sleep better?', 'Remind me to wind down tonight'];
+const STARTERS = ["What's my plan for today?", 'Should I train today?', 'Why is my status what it is?', 'What should I eat tonight?', 'How can I sleep better?', 'Remind me to wind down tonight'];
 
 export function Genie() {
   const { call, go, ent, info, toast, bump } = useApp();
   const [msgs, setMsgs] = useState(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  // Answers are read aloud after a spoken question, or always when the speaker is on
+  const [aloud, setAloud] = useState(() => { try { return localStorage.getItem('ht.genieAloud') === '1'; } catch (e) { return false; } });
   const endRef = useRef(null);
+  const stopRef = useRef(null);
+  const heardRef = useRef('');
+  useEffect(() => () => { stopRef.current?.(); stopSpeaking(); }, []);
   useEffect(() => { call('genieStream').then((c) => setMsgs(c.messages || [])).catch(() => setMsgs([])); }, []);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [msgs?.length, busy]);
+  // Scroll only the chat list: scrollIntoView would also shift the whole app frame and hide the tab bar.
+  useEffect(() => { const sc = endRef.current?.closest('.scroll'); if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' }); }, [msgs?.length, busy]);
   if (ent && ent.genie === false) return <Locked what="Health Genie" />;
 
-  async function send(t) {
+  async function send(t, { spoken = false } = {}) {
     const q = (t ?? text).trim();
     if (!q || busy) return;
     setText('');
+    stopSpeaking();
     setMsgs((m) => [...(m || []), { id: 'tmp', role: 'user', text: q }]);
     setBusy(true);
     try {
       const r = await call('genieChat', { text: q });
       setMsgs(r.messages);
+      if ((spoken || aloud) && info?.speak && r.reply?.text) info.speak(r.reply.text).catch?.(() => {});
     } catch (e) {
       setMsgs((m) => [...m, { id: 'err' + Date.now(), role: 'assistant', text: 'Sorry, I could not answer just now. Please try again.' }]);
     }
@@ -31,19 +42,53 @@ export function Genie() {
     const r = await call('genieAction', { messageId: m.id, decision });
     if (r.ok) { setMsgs((ms) => ms.map((x) => (x.id === m.id ? { ...x, action: r.action } : x))); bump(); if (decision === 'confirm') toast(r.action.result); }
   }
+  async function talk() {
+    if (listening) { stopRef.current?.(); return; }
+    if (!info?.dictate || busy) return;
+    stopSpeaking();
+    heardRef.current = '';
+    setListening(true);
+    try {
+      stopRef.current = await info.dictate({
+        onText: (t) => { heardRef.current = (heardRef.current ? heardRef.current + ' ' : '') + t; setText(heardRef.current); },
+        onEnd: () => { setListening(false); stopRef.current = null; const q = heardRef.current.trim(); if (q) send(q, { spoken: true }); },
+      });
+    } catch (e) {
+      setListening(false);
+      toast(/permission|denied|not-allowed/i.test(String(e?.message)) ? 'Allow microphone access for Health Track to talk to Health Genie.' : 'Voice is not available right now. You can type instead.');
+    }
+  }
+  function toggleAloud() {
+    const v = !aloud; setAloud(v);
+    try { localStorage.setItem('ht.genieAloud', v ? '1' : '0'); } catch (e) {}
+    if (!v) stopSpeaking();
+    toast(v ? 'Health Genie will read its answers aloud' : 'Answers will not be read aloud');
+  }
   const last = msgs?.filter((m) => m.role === 'assistant').slice(-1)[0];
+  // The chat bar is drawn on the app frame, not inside the scrolling page, so it stays above the tab bar
+  const frame = typeof document !== 'undefined' ? document.querySelector('.device > .ht') : null;
+  const bar = (
+    <form className="chatbar" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? 'Listening…' : 'Ask Health Genie'} aria-label="Message Health Genie" maxLength={600} />
+        {info?.dictate && !text.trim() || listening
+          ? <button className={`send ${listening ? 'listening' : ''}`} type="button" onClick={talk} disabled={busy} aria-label={listening ? 'Stop listening' : 'Talk to Health Genie'}><Icon name={listening ? 'stop' : 'mic'} size={18} /></button>
+          : <button className="send" type="submit" disabled={busy || !text.trim()} aria-label="Send"><Icon name="send" size={18} /></button>}
+      </form>
+  );
+  const chatbar = frame ? createPortal(bar, frame) : bar;
   const quick = last?.quickReplies?.length ? last.quickReplies : STARTERS.slice(0, 3);
 
   return (
     <div style={{ paddingBottom: 90 }}>
-      <div className="row between rise">
+      <div className="row between wrap rise" style={{ gap: 8 }}>
         <div className="row">
           <span className="genie-orb" style={{ width: 46, height: 46, margin: 0 }}><img src={asset('genie.png')} alt="" /></span>
-          <div><h1 className="page" style={{ fontSize: 24, margin: 0 }}>Health Genie</h1><div className="xs muted">{info?.aiLabel ? `Powered by ${info.aiLabel}` : 'Built-in coach answers (demo)'}</div></div>
+          <div><h1 className="page" style={{ fontSize: 24, margin: 0, whiteSpace: 'nowrap' }}>Health Genie</h1><div className="xs muted">{info?.aiLabel ? `Powered by ${info.aiLabel}` : 'Built-in coach answers (demo)'}</div></div>
         </div>
         <div className="row" style={{ gap: 6 }}>
-          {info?.dictate && <button className="icon-btn" style={{ width: 40, height: 40 }} onClick={() => go('genie-voice')} aria-label="Talk to Genie"><Icon name="mic" size={18} /></button>}
-          <button className="icon-btn" style={{ width: 40, height: 40 }} onClick={() => go('memory')} aria-label="What Genie remembers"><Icon name="brain" size={18} /></button>
+          {info?.speak && <button className="icon-btn" style={{ width: 36, height: 36, color: aloud ? 'var(--violet)' : undefined }} onClick={toggleAloud} aria-pressed={aloud} aria-label={aloud ? 'Stop reading answers aloud' : 'Read answers aloud'}><Icon name={aloud ? 'volume' : 'volumeOff'} size={18} /></button>}
+          {info?.dictate && <button className="icon-btn" style={{ width: 36, height: 36 }} onClick={() => go('genie-voice')} aria-label="Hands-free conversation"><Icon name="headset" size={18} /></button>}
+          <button className="icon-btn" style={{ width: 36, height: 36 }} onClick={() => go('memory')} aria-label="What Genie remembers"><Icon name="brain" size={18} /></button>
         </div>
       </div>
       {!msgs ? <Loading /> : (
@@ -60,10 +105,7 @@ export function Genie() {
           <div ref={endRef} />
         </div>
       )}
-      <form className="chatbar" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Health Genie" aria-label="Message Health Genie" maxLength={600} />
-        <button className="send" type="submit" disabled={busy || !text.trim()} aria-label="Send"><Icon name="send" size={18} /></button>
-      </form>
+      {chatbar}
     </div>
   );
 }
@@ -143,42 +185,67 @@ export function Memory() {
   );
 }
 
+const VOICE_ASKS = ["What's my plan for today?", 'Should I train today?', 'What should I eat tonight?', 'How is my energy?'];
+
 export function VoiceGenie() {
   const { call, go, info } = useApp();
   const [state, setState] = useState('idle');
   const [heard, setHeard] = useState('');
   const [answer, setAnswer] = useState('');
+  const [note, setNote] = useState('');
   const stopRef = useRef(null);
   const textRef = useRef('');
+  useEffect(() => () => { stopRef.current?.(); stopSpeaking(); }, []);
+  async function ask(q) {
+    setHeard(q); setNote('');
+    setState('thinking');
+    try {
+      const r = await call('genieChat', { text: q });
+      setAnswer(r.reply.text);
+      setState('speaking');
+      try { await info.speak?.(r.reply.text); } catch (e) {}
+    } catch (e) { setNote('Health Genie could not answer just now. Please try again.'); }
+    setState('idle');
+  }
   async function start() {
     if (!info?.dictate) return;
-    setHeard(''); setAnswer(''); textRef.current = '';
+    stopSpeaking();
+    setHeard(''); setAnswer(''); setNote(''); textRef.current = '';
     setState('listening');
     try {
       stopRef.current = await info.dictate({
         onText: (t) => { textRef.current = (textRef.current ? textRef.current + ' ' : '') + t; setHeard(textRef.current); },
-        onEnd: async () => {
+        onEnd: () => {
+          stopRef.current = null;
           const q = textRef.current.trim();
-          if (!q) { setState('idle'); return; }
-          setState('thinking');
-          const r = await call('genieChat', { text: q });
-          setAnswer(r.reply.text);
-          setState('speaking');
-          try { await info.speak?.(r.reply.text); } catch (e) {}
-          setState('idle');
+          if (!q) { setState('idle'); setNote('I did not catch that. Tap Talk and try again.'); return; }
+          ask(q);
         },
       });
-    } catch (e) { setState('idle'); }
+    } catch (e) {
+      setState('idle');
+      setNote(/permission|denied|not-allowed/i.test(String(e?.message)) ? 'Allow microphone access for Health Track, then tap Talk.' : 'Voice is not available right now.');
+    }
+  }
+  function tap() {
+    if (state === 'listening') return stopRef.current?.();
+    if (state === 'speaking') { stopSpeaking(); setState('idle'); return null; }
+    return start();
   }
   return (
     <div className="story" style={{ position: 'absolute' }}>
-      <button onClick={() => { stopRef.current?.(); go('genie'); }} style={{ alignSelf: 'flex-end', color: '#fff' }} aria-label="Close"><Icon name="x" /></button>
+      <button onClick={() => { stopRef.current?.(); stopSpeaking(); go('genie'); }} style={{ alignSelf: 'flex-end', color: '#fff' }} aria-label="Close"><Icon name="x" /></button>
       <div className="orb" style={{ animationDuration: state === 'listening' ? '1s' : state === 'thinking' ? '0.6s' : '3s' }} />
-      <div className="center" style={{ fontSize: 20, fontWeight: 700 }}>{state === 'listening' ? 'Listening…' : state === 'thinking' ? 'Thinking…' : state === 'speaking' ? 'Health Genie' : 'Tap to talk'}</div>
+      <div className="center" style={{ fontSize: 20, fontWeight: 700 }} aria-live="polite">{state === 'listening' ? 'Listening…' : state === 'thinking' ? 'Thinking…' : state === 'speaking' ? 'Health Genie' : 'Tap Talk and ask anything'}</div>
       <p className="center" style={{ opacity: 0.75, minHeight: 40 }}>{heard}</p>
-      <p className="center" style={{ fontSize: 17 }}>{answer}</p>
+      <p className="center" style={{ fontSize: 17 }} aria-live="polite">{answer || note}</p>
       <div className="spacer" />
-      <button className="btn block" style={{ background: '#fff', color: '#0B3A5C' }} onClick={() => (state === 'listening' ? stopRef.current?.() : start())}>{state === 'listening' ? 'Done' : 'Talk'}</button>
+      {state === 'idle' && (
+        <div className="row wrap" style={{ gap: 6, justifyContent: 'center', marginBottom: 12 }}>
+          {VOICE_ASKS.map((q) => <button key={q} className="chip" style={{ background: 'rgba(255,255,255,.16)', color: '#fff' }} onClick={() => ask(q)}>{q}</button>)}
+        </div>
+      )}
+      <button className="btn block" style={{ background: '#fff', color: '#0B3A5C' }} disabled={state === 'thinking'} onClick={tap}>{state === 'listening' ? 'Done' : state === 'speaking' ? 'Stop' : 'Talk'}</button>
     </div>
   );
 }
