@@ -1,6 +1,7 @@
 // The browser-only platform: runs the whole Health Track service inside the page.
 // Storage: the viewer's private Artifact database (or localStorage). Wearables: simulated.
 // AI: the Artifact `sample` capability (Claude), with the deterministic stub as fallback.
+import { voiceDictate, voiceSpeak } from '../voice.js';
 import { createService } from '../../service/service.js';
 import { simulatedWearables } from '../wearables.js';
 import { createKV } from './browserKV.js';
@@ -142,7 +143,7 @@ export async function createArtifactPlatform(opts = {}) {
     wearablesLabel: 'Simulated data (Open Wearables or Junction in the server build)',
     storage: () => kv.mode(),
     get dictate() {
-      if (!caps.dictation) return null;
+      if (!caps.dictation) return voiceDictate();
       return ({ onText, onEnd }) => {
         const d = caps.dictation;
         const p = d.start(); // must run straight from the click
@@ -150,7 +151,7 @@ export async function createArtifactPlatform(opts = {}) {
         return p.then(() => () => d.stop()).catch((e) => { offs.forEach((f) => f()); onEnd?.(); throw e; });
       };
     },
-    get speak() { return caps.tts ? (text) => caps.tts.speak(String(text).slice(0, 1900)) : null; },
+    get speak() { return caps.tts ? (text) => caps.tts.speak(String(text).slice(0, 1900)) : voiceSpeak(); },
     get download() { return caps.downloads ? ({ filename, text }) => caps.downloads.save({ filename, data: text }) : null; },
   };
 

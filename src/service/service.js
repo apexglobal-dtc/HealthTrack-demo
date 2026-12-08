@@ -1186,6 +1186,15 @@ Request: ${req}`;
   }
 
   // ---------------- Health Genie ----------------
+  // Today's plan for Health Genie: what is left to do, in order, for spoken or written updates
+  function summarizePlan(cats) {
+    if (!cats) return null;
+    const left = [];
+    for (const when of ['AM', 'PM']) for (const cat of cats) for (const it of cat.items) if (!it.done && it.when === when) left.push({ area: cat.name, when, text: it.text, oneThing: !!it.oneThing });
+    const done = cats.reduce((n, c) => n + c.done, 0), total = cats.reduce((n, c) => n + c.total, 0);
+    return { done, total, goals: cats.map((c) => `${c.name}: ${c.goal}`), left };
+  }
+
   async function geniePacket(u) {
     const { data, wear } = await ctx(u);
     const t = today();
@@ -1212,6 +1221,7 @@ Request: ${req}`;
       allergies: (data.profile.allergies || []).join(', ') || null, goals: data.memory.goals.map((g) => g.text), constraints: data.memory.constraints.map((g) => g.text), tone: data.memory.preferences?.tone,
       cycle: consentCycle && c.cycLinked && c.cyc.pred ? { day: c.cyc.pred.CD, phase: c.cyc.phase?.phase, label: c.cyc.phase?.label, next: c.cyc.pred.next, normalNote: c.cyc.phase?.phase === 'Luteal' ? 'A slightly higher resting heart rate is normal for this phase.' : '' } : null,
       foundation: labs.score != null ? { score: labs.score, date: labs.testDate, worthALook: labs.rows.filter((r) => r.status === 'Worth a look').map((r) => r.name).join(', ') || null } : null,
+      todayPlan: await (async () => { try { return summarizePlan((await getToday(u)).planCategories); } catch (err) { return null; } })(),
       ...(() => { try { const st = stressFor(data, wear, c, t); const e = energyFor(data, wear, c, t, st); return { energyNow: e?.now ?? null, energyBand: e?.band?.name ?? null, energyGoodUntil: e?.goodUntilMin != null ? minToClock(e.goodUntilMin) : null, stressAm: st.am.value, stressPm: st.pm.value, stressDay: st.day }; } catch (err) { return {}; } })(),
     };
   }

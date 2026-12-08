@@ -112,3 +112,25 @@ test('config plugins: mavenLocal goes first, MainActivity extends the Junction a
   const { useVitalActivity } = require('../plugins/withVitalMainActivity.js');
   assert.match(useVitalActivity('class MainActivity : ReactActivity() {', 'kt'), /: com\.vitalhealthreactnative\.VitalHealthReactActivity\(\)/);
 });
+
+test('protocol: voice messages go to the voice module and hello reports it', async () => {
+  const calls = [];
+  const voice = {
+    listen: async ({ lang, emit }) => { calls.push(['listen', lang]); emit({ event: 'speechText', text: 'plan for today' }); return { ok: true }; },
+    stopListening: () => { calls.push(['stop']); return { ok: true }; },
+    speak: async ({ text }) => { calls.push(['speak', text]); return { ok: true }; },
+    stopSpeaking: async () => { calls.push(['quiet']); return { ok: true }; },
+  };
+  const events = [];
+  const ctx = { bridges: {}, platform: 'android', version: '0.1.0', sources: [], openExternal: async () => {}, emit: (m) => events.push(m), voice };
+  assert.equal((await handleMessage({ type: 'hello' }, ctx)).voice, true);
+  await handleMessage({ type: 'listen', lang: 'en-GB' }, ctx);
+  await handleMessage({ type: 'stopListening' }, ctx);
+  await handleMessage({ type: 'speak', text: 'Your One Thing' }, ctx);
+  await handleMessage({ type: 'stopSpeaking' }, ctx);
+  assert.deepEqual(calls, [['listen', 'en-GB'], ['stop'], ['speak', 'Your One Thing'], ['quiet']]);
+  assert.deepEqual(events, [{ event: 'speechText', text: 'plan for today' }]);
+  await assert.rejects(handleMessage({ type: 'speak' }, ctx), /Nothing to say/);
+  await assert.rejects(handleMessage({ type: 'listen' }, { ...ctx, voice: null }), /not available/);
+  assert.match(bootScript({ platform: 'android', version: '1', sources: [], voice: true }), /"voice":true/);
+});
