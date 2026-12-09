@@ -63,8 +63,6 @@ export function Today() {
         <div className="xs faint" style={{ marginTop: 8 }}>Sleep and Recovery come from last night, Activity from yesterday and this week. Nutrition adds up the food and water you log today. Your status catches up at the next alert.</div>
       </div>
 
-      <ContextRow t={t} />
-
       <OneThingCard t={t} />
 
       <AlertsAndCheckins t={t} />
@@ -113,38 +111,55 @@ export function Today() {
 
       <div className="xs faint center" style={{ paddingBottom: 8 }}>Engine {t.engineVersion} · wellness guidance, not medical advice</div>
     </div>
+    <div className="stack">
+      <Periscope t={t} />
+    </div>
     </TodayPager>
   );
 }
 
-// Context: how you are right now. Not scored, so these are words in one highlighted row, not rings.
-function ContextRow({ t }) {
+// Periscope: how you are right now. Context, not scored. Each card has its own data and opens its own page.
+function Periscope({ t }) {
   const { go } = useApp();
-  const items = [];
-  const stress = t.context?.find((x) => x.key === 'mind');
-  const mood = t.context?.find((x) => x.key === 'mood');
-  items.push({ key: 'mind', label: 'Mind & Stress', value: stress ? `Stress ${stress.text.replace('Stress: ', '').toLowerCase()}` : 'Stress building', sub: mood ? `Mood ${mood.text.toLowerCase()}` : 'Mood not logged', to: 'mind' });
-  if (t.energy) items.push({ key: 'energy', label: 'Energy', value: `${t.energy.now}`, sub: t.energy.band.name, to: 'energy', color: ENERGY_COLOR[t.energy.band.color] });
-  const cyc = t.context?.find((x) => x.key === 'cycle');
-  if (cyc) items.push({ key: 'cycle', label: 'Cycle', value: cyc.day || cyc.text, sub: cyc.sub, to: 'cycle' });
+  const p = t.periscope || {};
+  const ms = p.mindStress || {};
+  const en = p.energy;
+  const cy = p.cycle;
   const labs = t.context?.find((x) => x.key === 'labs');
-  return (
-    <div className="context-row rise" style={{ animationDelay: '.14s' }}>
-      <div className="row between" style={{ padding: '0 2px 8px' }}><b className="small">Right now</b><span className="xs muted">Context · not scored</span></div>
-      <div className="context-seg" role="list">
-        {items.map((x) => {
-          const A = PILLAR[x.key === 'energy' ? 'mind' : x.key];
-          return (
-            <button key={x.key} role="listitem" className="context-tile" onClick={() => go(x.to)} style={{ '--c': x.color || A.color, '--t': A.tint }}>
-              <span className="row" style={{ gap: 5 }}><Icon name={x.key === 'energy' ? 'bolt' : A.icon} size={14} /><span className="xs" style={{ fontWeight: 700 }}>{x.label}</span></span>
-              <b className="small">{x.value}</b>
-              {x.sub && <span className="xs muted" style={{ marginTop: -2 }}>{x.sub}</span>}
-            </button>
-          );
-        })}
+  const stressValue = ms.stressDay != null ? `${ms.stressDay}` : '--';
+  const card = (key, title, to, body, color) => (
+    <button key={key} className="card tap rise" style={{ textAlign: 'left' }} onClick={() => go(to)} aria-label={`${title}. Open`}>
+      <div className="row between">
+        <span className="row" style={{ gap: 6 }}><Icon name={key === 'energy' ? 'bolt' : key === 'cycle' ? 'calendar' : key === 'breathe' ? 'cloud' : PILLAR.mind.icon} size={18} color={color || 'var(--mind)'} /><b>{title}</b></span>
+        <Icon name="chev" />
       </div>
-      {t.energy?.said && <div className="xs muted" style={{ marginTop: 8 }}>You said: {t.energy.said} this morning. Energy starts from your answer.</div>}
-      {labs && <button className="chip teal" style={{ marginTop: 8, fontSize: 12 }} onClick={() => go('labs')}><Icon name="flask" size={13} />New lab results</button>}
+      {body}
+    </button>
+  );
+  return (
+    <div className="stack">
+      <div className="rise"><div className="eyebrow">Periscope</div><h1 className="page" style={{ fontSize: 24 }}>How you are right now</h1></div>
+      <p className="xs muted" style={{ marginTop: -6 }}>Context, not scored. Each card shows its own data.</p>
+
+      {card('mind', 'Mind & Stress', 'mind',
+        <div className="grid2" style={{ marginTop: 10, gap: 8 }}>
+          <div><div className="xs muted">Stress today</div><b className="num" style={{ fontSize: 24 }}>{stressValue}</b> <div className="xs" style={{ color: ms.stressColor ? `var(--${ms.stressColor})` : undefined, fontWeight: 700 }}>{ms.stressBand || 'Building'}</div></div>
+          <div><div className="xs muted">Mood</div><b style={{ fontSize: 20 }}>{ms.moodWord || 'Not logged'}</b><div className="xs muted">{ms.moodWord ? 'From your check-in' : 'Check in to add it'}</div></div>
+        </div>)}
+
+      {en ? card('energy', 'Energy', 'energy',
+        <div className="row" style={{ gap: 14, marginTop: 10 }}>
+          <b className="num" style={{ fontSize: 32, color: ENERGY_COLOR[en.bandColor] || 'var(--amber)' }}>{en.now}</b>
+          <div className="small"><b>{en.bandName}</b><div className="xs muted">{en.said ? `You said ${en.said} this morning` : 'Energy now, out of 100'}</div></div>
+        </div>, ENERGY_COLOR[en.bandColor]) : null}
+
+      {cy ? card('cycle', 'Cycle', 'cycle',
+        <div style={{ marginTop: 10 }}><b style={{ fontSize: 20 }}>Day {cy.day}</b><div className="xs muted">{cy.phase ? `${cy.phase} phase${cy.estimated ? ', estimated' : ''}` : 'Estimated phase'}</div></div>, 'var(--coral)')
+        : card('cycle', 'Cycle', 'cycle', <p className="small muted" style={{ marginTop: 10, marginBottom: 0 }}>Cycle tracking is off. Turn it on to see your phase here.</p>, 'var(--coral)')}
+
+      {card('breathe', 'Breathing', 'breathe', <p className="small muted" style={{ marginTop: 10, marginBottom: 0 }}>Two minutes of slow breaths, at your pace. Good before a hard day or bed.</p>, 'var(--teal)')}
+
+      {labs && <button className="chip teal" style={{ alignSelf: 'flex-start', fontSize: 12 }} onClick={() => go('labs')}><Icon name="flask" size={13} />New lab results</button>}
     </div>
   );
 }
@@ -365,7 +380,7 @@ function TodayPager({ children }) {
   return (
     <div className="today-pager">
       <div className="pager-dots" role="tablist" aria-label="Today pages">
-        {['Today', 'Plan'].map((l, i) => <button key={l} role="tab" aria-selected={page === i} className={page === i ? 'on' : ''} onClick={() => goTo(i)}>{l}</button>)}
+        {['Today', 'Plan', 'Periscope'].map((l, i) => <button key={l} role="tab" aria-selected={page === i} className={page === i ? 'on' : ''} onClick={() => goTo(i)}>{l}</button>)}
       </div>
       <div className="pager-track" ref={ref} onScroll={onScroll} style={h ? { height: h } : undefined}>
         {pages.map((p, i) => <section key={i} className="pager-page" aria-hidden={page !== i}>{p}</section>)}
@@ -378,6 +393,11 @@ function TodayPager({ children }) {
       {page === 1 && (
         <button className="swipe-hint left" onClick={() => goTo(0)}>
           <Icon name="back" size={16} /><span>Back to your status</span>
+        </button>
+      )}
+      {page === 2 && (
+        <button className="swipe-hint left" onClick={() => goTo(1)}>
+          <Icon name="back" size={16} /><span>Back to your plan</span>
         </button>
       )}
     </div>
