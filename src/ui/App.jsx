@@ -34,7 +34,7 @@ const ROUTES = {
 };
 // Five tabs (Ram, 5 Dec): Today | Progress | Health Genie | Care | Profile. Each area has one home tab.
 const TAB_GROUPS = {
-  today: ['today', 'baseline'],
+  today: ['today', 'baseline', 'breathe'],
   progress: ['progress', 'insights', 'status', 'energy', 'mind', 'sleep', 'recovery', 'activity', 'nutrition', 'mealplan', 'food', 'water', 'voice', 'momentum', 'review', 'train', 'logger', 'live', 'history', 'workout-new', 'fitness', 'load', 'train-setup', 'cycle', 'cycle-log'],
   genie: ['genie', 'memory', 'genie-voice'],
   care: ['care', 'labs', 'lab-upload', 'marker', 'deficit', 'my-dietitian'],
