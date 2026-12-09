@@ -314,6 +314,20 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       cycle: c.cyc.enabled && c.cyc.pred ? { day: c.cyc.pred.CD, phase: c.cyc.phase?.phase, label: c.cyc.phase?.label, next: c.cyc.pred.next } : null,
       fluid, waterTarget: c.wt, waterRange: c.wtRange, weightEstimated: c.body.weightEstimated, engineVersion: ENGINE_VERSION, evening: hour >= 17,
       entitlements: entitlements(p),
+      // Periscope cards: each card reads its own fields, so Mind & Stress, Energy and Cycle never show the same data.
+      periscope: (() => {
+        try {
+          const st = stressFor(data, wear, c, t);
+          const e = energyFor(data, wear, c, t, st);
+          const MOOD = ['', 'Low', 'Low', 'Okay', 'Good', 'Great'];
+          return {
+            mindStress: { stressDay: st.day ?? null, stressBand: st.band?.name ?? null, stressColor: st.band?.color ?? null, am: st.am?.value ?? null, pm: st.pm?.value ?? null,
+              moodWord: c.checkin?.mood != null ? MOOD[Math.round(c.checkin.mood)] || null : null, stressSaid: c.checkin?.stress ?? null },
+            energy: e ? { now: e.now, bandName: e.band?.name ?? null, bandColor: e.band?.color ?? null, said: c.checkin?.energy != null ? ['', 'very low', 'low', 'okay', 'good', 'great'][Math.round(c.checkin.energy)] : null } : null,
+            cycle: c.cyc.enabled && c.cyc.pred ? { day: c.cyc.pred.CD, phase: c.cyc.phase?.phase ?? null, estimated: c.cyc.phase?.label === 'estimated' } : null,
+          };
+        } catch (err) { return null; }
+      })(),
       energy: (() => { try { const st = stressFor(data, wear, c, t); const e = energyFor(data, wear, c, t, st); return e ? { now: e.now, band: e.band, goodUntilMin: e.goodUntilMin, stressPm: st.pm.value, stressAm: st.am.value, said: e.checkinEnergy ? ['', 'very low', 'low', 'okay', 'good', 'great'][e.checkinEnergy] : null } : null; } catch (err) { return null; } })(),
     };
   }

@@ -15,6 +15,7 @@ import { Train, SetLogger, LiveActivity, WorkoutHistory, ManualWorkout, FitnessS
 import { Labs, LabUpload, MarkerDetail } from './screens/labs.jsx';
 import { Cycle, CycleLog } from './screens/cycle.jsx';
 import { RdDashboard, RdMember, MyDietitian } from './screens/dietitian.jsx';
+import { Breathe } from './screens/breathe.jsx';
 import { ProBar, ProSignIn, CoachDashboard, CoachAthlete, EmployerDashboard, ProviderDashboard, ProviderPatient, CareTeam, CareJoin, PRO_ROUTE_ROLE } from './screens/pro.jsx';
 import { Profile, Devices, Privacy, DeleteAccount, Plans, CancelOffer, About, Glossary } from './screens/profile.jsx';
 
@@ -25,7 +26,7 @@ const ROUTES = {
   memory: Memory, 'genie-voice': VoiceGenie, goals: Goals, review: WeeklyReview,
   train: Train, logger: SetLogger, live: LiveActivity, history: WorkoutHistory, 'workout-new': ManualWorkout,
   fitness: FitnessScore, load: LoadBalance, 'train-setup': TrainingSetup,
-  labs: Labs, 'lab-upload': LabUpload, marker: MarkerDetail, cycle: Cycle, 'cycle-log': CycleLog,
+  labs: Labs, 'lab-upload': LabUpload, marker: MarkerDetail, cycle: Cycle, 'cycle-log': CycleLog, breathe: Breathe,
   setup: SetupEdit, devices: Devices, privacy: Privacy, 'delete-account': DeleteAccount, plans: Plans, cancel: CancelOffer, about: About,
   rd: RdDashboard, 'rd-member': RdMember, 'my-dietitian': MyDietitian,
   'pro-signin': ProSignIn, 'pro-coach': CoachDashboard, 'pro-athlete': CoachAthlete, 'pro-employer': EmployerDashboard, 'pro-provider': ProviderDashboard, 'pro-patient': ProviderPatient,
@@ -33,7 +34,7 @@ const ROUTES = {
 };
 // Five tabs (Ram, 5 Dec): Today | Progress | Health Genie | Care | Profile. Each area has one home tab.
 const TAB_GROUPS = {
-  today: ['today', 'baseline'],
+  today: ['today', 'baseline', 'breathe'],
   progress: ['progress', 'insights', 'status', 'energy', 'mind', 'sleep', 'recovery', 'activity', 'nutrition', 'mealplan', 'food', 'water', 'voice', 'momentum', 'review', 'train', 'logger', 'live', 'history', 'workout-new', 'fitness', 'load', 'train-setup', 'cycle', 'cycle-log'],
   genie: ['genie', 'memory', 'genie-voice'],
   care: ['care', 'labs', 'lab-upload', 'marker', 'deficit', 'my-dietitian'],
