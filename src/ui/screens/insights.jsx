@@ -135,7 +135,7 @@ export function RecoveryDetail() {
           </div>
         </>
       )}
-      <button className="card flat row" style={{ textAlign: 'left' }} onClick={() => go('energy')}>
+      <button className="card flat row" style={{ textAlign: 'left' }} onClick={() => go('mind')}>
         <span className="ico" style={{ background: 'var(--tint-amber)', color: 'var(--amber)' }}><Icon name="wave" /></span>
         <span style={{ flex: 1 }}><b className="small">Stress during the day</b><div className="xs muted">Two readings, 9 AM and 3 PM, against the same normal as your recovery</div></span>
         <Icon name="chev" />

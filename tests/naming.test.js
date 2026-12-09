@@ -131,3 +131,13 @@ test('morning check-in time is editable and shows when it was logged', async () 
   assert.ok(feel.field);
   assert.ok(!feel.done || feel.logged, 'a logged check-in shows its time');
 });
+
+test('Mind & Stress and Energy have their own data', async () => {
+  const svc = make(at(13));
+  await svc.seedDemoPersona('u1');
+  const d = await svc.energyStress('u1');
+  assert.ok(d.mind && 'moodWord' in d.mind && 'mood7' in d.mind);
+  assert.ok(d.series.some((x) => x.mood != null) && d.series.some((x) => x.feltEnergy != null));
+  const t = await svc.getToday('u1');
+  assert.equal(t.context.find((x) => x.key === 'mind')?.to, 'mind');
+});

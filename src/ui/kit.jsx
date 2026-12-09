@@ -100,7 +100,7 @@ export const PILLAR = {
   activity: { name: 'Activity', full: 'Activity & Fitness', icon: 'pulse', color: 'var(--green)', tint: 'var(--tint-green)', to: 'activity' },
   nutrition: { name: 'Nutrition', full: 'Nutrition & Hydration', icon: 'leafdrop', color: 'var(--amber)', tint: 'var(--tint-amber)', to: 'nutrition' },
   hydration: { name: 'Hydration', full: 'Hydration (part of Nutrition)', icon: 'drop', color: 'var(--blue)', tint: 'var(--tint-blue)', to: 'nutrition' },
-  mind: { name: 'Mind', full: 'Mind & Stress', icon: 'cloud', color: 'var(--mind)', tint: 'var(--tint-mind)', to: 'energy' },
+  mind: { name: 'Mind', full: 'Mind & Stress', icon: 'cloud', color: 'var(--mind)', tint: 'var(--tint-mind)', to: 'mind' },
   cycle: { name: 'Cycle', full: 'Cycle tracking', icon: 'dial', color: 'var(--cycle)', tint: 'var(--tint-cycle)', to: 'cycle' },
   metabolism: { name: 'Metabolism', full: 'Functional Metabolism', icon: 'flask', color: 'var(--metabolism)', tint: 'var(--tint-metabolism)', to: 'care' },
   fitness: { name: 'Fitness Score', full: 'Fitness Score', icon: 'dumbbell', color: 'var(--green)', tint: 'var(--tint-green)', to: 'fitness' },

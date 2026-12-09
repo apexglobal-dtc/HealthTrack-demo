@@ -6,7 +6,7 @@ import { Onboarding, SetupEdit } from './screens/onboarding.jsx';
 import { MealPlan } from './screens/mealplan.jsx';
 import { Today, CheckinSheet, Baseline, WeightSheet } from './screens/today.jsx';
 import { StatusExplained, SleepDetail, RecoveryDetail, ActivityDetail, Nutrition, Deficit } from './screens/insights.jsx';
-import { EnergyStress } from './screens/energy.jsx';
+import { EnergyStress, MindStress } from './screens/energy.jsx';
 import { LogSheet, FoodPhoto, WaterCaffeine, VoiceLog } from './screens/log.jsx';
 import { Genie, Memory, VoiceGenie } from './screens/genie.jsx';
 import { Progress, Momentum, Goals, WeeklyReview } from './screens/progress.jsx';
@@ -20,7 +20,7 @@ import { Profile, Devices, Privacy, DeleteAccount, Plans, CancelOffer, About, Gl
 
 const ROUTES = {
   today: Today, insights: Progress, genie: Genie, progress: Progress, care: Care, profile: Profile, momentum: Momentum, activity: ActivityDetail, glossary: Glossary,
-  status: StatusExplained, energy: EnergyStress, deficit: Deficit, mealplan: MealPlan, sleep: SleepDetail, recovery: RecoveryDetail, nutrition: Nutrition,
+  status: StatusExplained, energy: EnergyStress, mind: MindStress, deficit: Deficit, mealplan: MealPlan, sleep: SleepDetail, recovery: RecoveryDetail, nutrition: Nutrition,
   food: FoodPhoto, water: WaterCaffeine, voice: VoiceLog, baseline: Baseline,
   memory: Memory, 'genie-voice': VoiceGenie, goals: Goals, review: WeeklyReview,
   train: Train, logger: SetLogger, live: LiveActivity, history: WorkoutHistory, 'workout-new': ManualWorkout,
@@ -34,7 +34,7 @@ const ROUTES = {
 // Five tabs (Ram, 5 Dec): Today | Progress | Health Genie | Care | Profile. Each area has one home tab.
 const TAB_GROUPS = {
   today: ['today', 'baseline'],
-  progress: ['progress', 'insights', 'status', 'energy', 'sleep', 'recovery', 'activity', 'nutrition', 'mealplan', 'food', 'water', 'voice', 'momentum', 'review', 'train', 'logger', 'live', 'history', 'workout-new', 'fitness', 'load', 'train-setup', 'cycle', 'cycle-log'],
+  progress: ['progress', 'insights', 'status', 'energy', 'mind', 'sleep', 'recovery', 'activity', 'nutrition', 'mealplan', 'food', 'water', 'voice', 'momentum', 'review', 'train', 'logger', 'live', 'history', 'workout-new', 'fitness', 'load', 'train-setup', 'cycle', 'cycle-log'],
   genie: ['genie', 'memory', 'genie-voice'],
   care: ['care', 'labs', 'lab-upload', 'marker', 'deficit', 'my-dietitian'],
 };
