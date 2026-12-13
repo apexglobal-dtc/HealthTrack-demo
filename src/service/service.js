@@ -2006,6 +2006,48 @@ Request: ${req}`;
   }
   async function deleteCycleData(u) { await save(u, 'cycle', { ...EMPTY.cycle }); const p = await store.get(u, 'profile'); delete p.simPeriods; await save(u, 'profile', p); return { ok: true }; }
 
+  // ---------------- In-app notifications ----------------
+  // Messages inside the app (a bell on the top bar), not phone push. They are worked out when the app loads
+  // or refreshes, never in the background. Each rule can be switched off, and each message appears once a day.
+  const NOTIF_RULES = [
+    { id: 'step', name: 'Your step for today', desc: 'Once a day, a nudge for the step in Today\'s plan' },
+    { id: 'checkin', name: 'Morning check-in', desc: 'A reminder if you haven\'t checked in yet' },
+    { id: 'water', name: 'Water', desc: 'In the afternoon, if you are well behind on water' },
+  ];
+  async function notifications(u) {
+    const p = await store.get(u, 'profile');
+    if (!p) return { items: [], unread: 0, rules: NOTIF_RULES.map((r) => ({ ...r, on: true })) };
+    const t = await getToday(u);
+    const date = today();
+    const hour = now().getHours();
+    const st = p.notif || {};
+    const off = new Set(st.off || []);
+    const read = new Set(st.read?.date === date ? st.read.ids || [] : []);
+    const items = [];
+    if (t.oneThing && t.oneThingRecord?.outcome !== 'done' && hour >= 8) items.push({ rule: 'step', title: 'Time for your step', body: t.oneThing.title, to: 'today' });
+    if (!t.checkinDone && hour >= 7 && hour < 14) items.push({ rule: 'checkin', title: 'Morning check-in', body: 'Three taps set your status for today.', to: 'today', sheet: 'checkin' });
+    if (hour >= 15 && t.waterTarget && t.fluid < 0.5 * t.waterTarget) items.push({ rule: 'water', title: 'A glass of water', body: `You are at ${round(t.fluid / 1000, 1)} of ${round(t.waterTarget / 1000, 1)} L today.`, to: 'water' });
+    const out = items.filter((x) => !off.has(x.rule)).map((x) => ({ ...x, id: `${x.rule}-${date}`, read: read.has(`${x.rule}-${date}`) }));
+    return { items: out, unread: out.filter((x) => !x.read).length, rules: NOTIF_RULES.map((r) => ({ ...r, on: !off.has(r.id) })) };
+  }
+  async function notificationAction(u, { op, ids, rule, on }) {
+    const p = await store.get(u, 'profile');
+    if (!p) return { ok: false };
+    const st = (p.notif ||= {});
+    const date = today();
+    if (op === 'read') {
+      const cur = st.read?.date === date ? st.read.ids || [] : [];
+      const list = Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
+      st.read = { date, ids: [...new Set([...cur, ...list])].slice(-20) };
+    } else if (op === 'rule' && NOTIF_RULES.some((r) => r.id === rule)) {
+      const off = new Set(st.off || []);
+      if (on === false) off.add(rule); else off.delete(rule);
+      st.off = [...off];
+    } else return { ok: false };
+    await save(u, 'profile', p);
+    return { ok: true };
+  }
+
   // ---------------- Profile, devices, privacy, plan ----------------
   async function profileHub(u) {
     const data = await load(u);
@@ -2139,7 +2181,7 @@ Request: ${req}`;
     insights, trackers, progressView, activityDetail, care, markLabsSeen, sleepDetail, recoveryDetail, nutritionDay, genieChat, genieStream, genieAction, flagAnswer, getMemory, updateMemory, geniePacket,
     progress, updateGoals, train, setTrainingGoal, logSet, logWorkout, deleteWorkout, overrideSession, logFitnessTest,
     labs, readLabReport, confirmLabs, cycle, setCycle, logCycleDay, deleteCycleData,
-    profileHub, saveProfile, updateSetup, mealPlan, mealPlanAction, adjustMealPlan, rdRoster, rdMember, rdSave, rdNote, rdMessage, myDietitian, memberMessage, careTeam, careLookup, careConnect, careStop, careDecline, coachRoster, coachAthlete, coachSet, coachNote, coachAnnounce, employerDash, employerAnnounce, employerChallenge, providerRoster, providerPatient, providerAct, energyStress, deficit, setDeficitGoal, logWeight, devices, devicesCatalog, connectDevice, disconnectDevice, mobileHealthToken, wearableReport, exportData, deleteAccount, subscription, phoneEstimate, baseline,
+    notifications, notificationAction, profileHub, saveProfile, updateSetup, mealPlan, mealPlanAction, adjustMealPlan, rdRoster, rdMember, rdSave, rdNote, rdMessage, myDietitian, memberMessage, careTeam, careLookup, careConnect, careStop, careDecline, coachRoster, coachAthlete, coachSet, coachNote, coachAnnounce, employerDash, employerAnnounce, employerChallenge, providerRoster, providerPatient, providerAct, energyStress, deficit, setDeficitGoal, logWeight, devices, devicesCatalog, connectDevice, disconnectDevice, mobileHealthToken, wearableReport, exportData, deleteAccount, subscription, phoneEstimate, baseline,
   };
 }
 

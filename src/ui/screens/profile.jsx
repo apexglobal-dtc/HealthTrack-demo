@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp, useLoad, Icon, Btn, Toggle, Seg, Back, Loading, SimBadge, asset } from '../kit.jsx';
+import { NotificationSettings } from './notifications.jsx';
 import { nativeApp, phoneSourceFor, connectThroughPhone, disconnectThroughPhone, openOutside, PHONE_SOURCE_NAME } from '../native.js';
 
 export function Profile() {
@@ -54,6 +55,7 @@ export function Profile() {
         <Seg value={p.units} onChange={async (v) => { await call('saveProfile', { units: v }); bump(); }} options={[['metric', 'Metric'], ['imperial', 'Imperial']]} />
         {h.reminders.length > 0 && <><div className="divider" /><h3>Reminders</h3>{h.reminders.map((r) => <div key={r.id} className="kv"><span>{r.text}</span><b>{r.time}</b></div>)}</>}
       </div>
+      <NotificationSettings />
       <div className="card">
         <div className="list">
           <Item icon="shield" title="Privacy and data" to="privacy" />

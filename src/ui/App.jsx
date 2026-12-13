@@ -16,6 +16,7 @@ import { Labs, LabUpload, MarkerDetail } from './screens/labs.jsx';
 import { Cycle, CycleLog } from './screens/cycle.jsx';
 import { RdDashboard, RdMember, MyDietitian } from './screens/dietitian.jsx';
 import { ProBar, ProSignIn, CoachDashboard, CoachAthlete, EmployerDashboard, ProviderDashboard, ProviderPatient, CareTeam, CareJoin, PRO_ROUTE_ROLE } from './screens/pro.jsx';
+import { NotificationBell } from './screens/notifications.jsx';
 import { Profile, Devices, Privacy, DeleteAccount, Plans, CancelOffer, About, Glossary } from './screens/profile.jsx';
 
 const ROUTES = {
@@ -247,7 +248,10 @@ function TopBar() {
   return (
     <div className="topbar">
       <span className="logo-chip"><img src={asset('logo.png')} alt="Health Track" /></span>
-      <button className="log-btn" onClick={() => openSheet('log')}><Icon name="plus" size={18} />Log</button>
+      <span className="row" style={{ gap: 8 }}>
+        <NotificationBell />
+        <button className="log-btn" onClick={() => openSheet('log')}><Icon name="plus" size={18} />Log</button>
+      </span>
     </div>
   );
 }
