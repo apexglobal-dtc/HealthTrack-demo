@@ -76,5 +76,5 @@ export function remoteAI(status) {
     if (!r.ok) throw new Error('AI request failed');
     return (await r.json()).result;
   };
-  return { available: () => !!status, genie: (b) => post('genie', b), food: (b) => post('food', b), labs: (b) => post('labs', b) };
+  return { available: () => !!status, genie: (b) => post('genie', b), food: (b) => post('food', b), labs: (b) => post('labs', b), read: (b) => post('read', b) };
 }

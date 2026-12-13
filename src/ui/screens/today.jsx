@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useApp, useLoad, Icon, Btn, Sheet, Back, Loading, ErrorBox, SimBadge, PILLAR, PILLARS, bandColor, confColor, dayName } from '../kit.jsx';
 import { Ring, CountUp, MiniRing, CapsuleBars } from '../viz.jsx';
 import { CheckinFields } from './onboarding.jsx';
 import { ENERGY_COLOR } from './energy.jsx';
+import { shrink } from '../photo.js';
 
 export function Today() {
   const { go, openSheet, act, toast, call, bump, boot } = useApp();
@@ -487,25 +488,58 @@ export function CheckinSheet({ evening }) {
 // Weight lives in + Log. One weigh-in updates the Activity insight, weight management in Care and the
 // Nutrition targets together (they follow the smoothed trend).
 export function WeightSheet() {
-  const { closeSheet, act, toast, boot } = useApp();
+  const { closeSheet, act, call, toast, boot } = useApp();
   const imperial = boot?.profile?.units === 'imperial';
+  const unit = imperial ? 'lb' : 'kg';
   const [v, setV] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(null); // { state: 'reading' | 'read' | 'unclear', ... }
+  const fileRef = useRef(null);
+  // Scale photos need the AI connection; without it the camera button stays hidden (typing still works).
+  const canRead = !!boot?.ai;
   const save = async () => {
     setBusy(true);
     try {
       const kg = imperial ? Math.round((Number(v) / 2.2046) * 10) / 10 : Number(v);
-      const r = await act('logWeight', { kg });
+      const r = await act('logWeight', { kg, source: reading?.state === 'read' && Number(v) === reading.shown ? 'photo' : 'typed' });
       toast(r?.targetsNote ? 'Weight saved. Targets updated for your new weight' : 'Weight saved. Activity and Care are updated');
       closeSheet();
     } catch (e) { toast(e.message || 'Could not save'); setBusy(false); }
   };
+  async function readPhoto(file) {
+    setReading({ state: 'reading' });
+    try {
+      const img = await shrink(file, 1280);
+      const r = await call('readScale', { image: img });
+      if (!r?.ok) { setReading({ state: 'unclear', message: r?.message || 'I could not read the scale. Please type the number.' }); return; }
+      // Show the number in the user's own unit; if the scale shows the other unit, say so.
+      const shown = unit === r.unit ? r.value : unit === 'lb' ? Math.round(r.kg * 2.2046 * 10) / 10 : r.kg;
+      setV(String(shown));
+      setReading({ state: 'read', shown, value: r.value, unit: r.unit, confidence: r.confidence });
+    } catch (e) { setReading({ state: 'unclear', message: 'I could not read the scale. Please type the number.' }); }
+  }
   return (
     <Sheet title="Log weight" onClose={closeSheet}>
       <p className="small muted" style={{ marginTop: 0 }}>Weigh in the morning, after the bathroom. We follow the trend, so one heavy morning never moves your targets.</p>
-      <div className="field"><label htmlFor="ws-w">Today's weight ({imperial ? 'lb' : 'kg'})</label><input id="ws-w" className="input" inputMode="decimal" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={imperial ? 'e.g. 170' : 'e.g. 78'} /></div>
+      {canRead && (
+        <>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" style={{ display: 'none' }} aria-hidden="true" tabIndex={-1}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) readPhoto(f); }} />
+          <Btn block kind="secondary" disabled={reading?.state === 'reading'} onClick={() => fileRef.current?.click()}>
+            <Icon name="camera" size={18} />{reading?.state === 'reading' ? 'Reading your scale…' : 'Take a photo of the scale'}
+          </Btn>
+          {reading?.state === 'read' && (
+            <div className="card flat" role="status" style={{ marginTop: 10, padding: 12 }}>
+              <div className="small"><b>I read {reading.value} {reading.unit}</b>{reading.unit !== unit ? ` (${reading.shown} ${unit})` : ''}. Check it matches your scale, then save.</div>
+              <div className="xs muted">{reading.confidence >= 0.8 ? 'Clear reading' : 'Fairly sure, please check'} · the photo is not kept</div>
+            </div>
+          )}
+          {reading?.state === 'unclear' && <p className="small" role="status" style={{ color: 'var(--coral)', marginBottom: 0 }}>{reading.message}</p>}
+        </>
+      )}
+      <div className="field"><label htmlFor="ws-w">Today's weight ({unit})</label><input id="ws-w" className="input" inputMode="decimal" autoFocus={!canRead} value={v} onChange={(e) => setV(e.target.value)} placeholder={imperial ? 'e.g. 170' : 'e.g. 78'} /></div>
       <p className="xs muted">Shows up in Activity &amp; Fitness, in weight management in Care, and in your protein, water and calorie targets.</p>
-      <Btn block disabled={busy || !v} onClick={save}>Save weight</Btn>
+      <Btn block disabled={busy || !v || reading?.state === 'reading'} onClick={save}>{reading?.state === 'read' ? `Save ${v} ${unit}` : 'Save weight'}</Btn>
     </Sheet>
   );
 }

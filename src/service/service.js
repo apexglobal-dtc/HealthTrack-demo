@@ -767,13 +767,16 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
 
   async function logMeal(u, meal) {
     const t = meal.date || today();
-    const items = meal.items.map((i) => ({ foodId: i.foodId, grams: Number(i.grams), gramsLow: i.gramsLow, gramsHigh: i.gramsHigh, confidence: i.confidence, confirmed: !!meal.confirmed }));
+    const items = meal.items.map((i) => (i.custom ? customItem(i, !!meal.confirmed) : { foodId: i.foodId, grams: Number(i.grams), gramsLow: i.gramsLow, gramsHigh: i.gramsHigh, confidence: i.confidence, confirmed: !!meal.confirmed }));
+    if (!items.length) throw new Error('Add at least one item to log.');
     const tot = mealTotals(items);
-    const rec = { id: uid('meal'), minute: meal.minute ?? nowMin(), name: meal.name || mealName(nowMin()), items, ...tot, confirmed: !!meal.confirmed, source: meal.source || 'manual', ...(meal.slot ? { slot: meal.slot } : {}) };
+    // Plate photos and menu items without printed calories are estimates; the Nutrition page counts them.
+    const estimate = meal.source === 'photo' || items.some((i) => i.estimate);
+    const rec = { id: uid('meal'), minute: meal.minute ?? nowMin(), name: meal.name || mealName(nowMin()), items, ...tot, confirmed: !!meal.confirmed, source: meal.source || 'manual', ...(estimate ? { estimate: true } : {}), ...(meal.slot ? { slot: meal.slot } : {}) };
     await mutateDay(u, t, (d) => { (d.meals ||= []).push(rec); });
     if (meal.saveAsUsual) {
       const p = await store.get(u, 'profile');
-      p.savedMeals = [...(p.savedMeals || []).slice(-5), { name: rec.name + ' (usual)', items: items.map(({ foodId, grams }) => ({ foodId, grams })) }];
+      p.savedMeals = [...(p.savedMeals || []).slice(-5), { name: rec.name + ' (usual)', items: items.map(({ foodId, grams, custom, name, servings, estimate }) => (custom ? { custom, name, servings, estimate } : { foodId, grams })) }];
       await save(u, 'profile', p);
     }
     return rec;
@@ -800,7 +803,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const cyc = await store.get(u, 'cycle');
     return {
       cycleOn: !!cyc?.enabled,
-      sameAsYesterday: ranked.slice(0, 2).map((x) => ({ name: x.name, items: x.items.map(({ foodId, grams }) => ({ foodId, grams, name: findFood(foodId)?.name })), kcal: x.kcal })),
+      sameAsYesterday: ranked.slice(0, 2).map((x) => ({ name: x.name, items: x.items.map(({ foodId, grams, custom, name, servings, estimate }) => (custom ? { custom, name, servings, estimate } : { foodId, grams, name: findFood(foodId)?.name })), kcal: x.kcal })),
       saved: (p.savedMeals || []).map((s) => ({ ...s, kcal: mealTotals(s.items).kcal })),
     };
   }
@@ -820,10 +823,70 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       if (!f) return { name: it.name, unmatched: true };
       const lo = Number(it.grams_low) || f.portions.S, hi = Number(it.grams_high) || f.portions.L;
       const mid = Math.round((lo + hi) / 2); // F5.11
-      return { name: it.name, foodId: f.id, foodName: f.name, grams: mid, gramsLow: Math.round(lo), gramsHigh: Math.round(hi), confidence: it.confidence ?? 0.7, portions: f.portions, source: f.source };
+      return { name: it.name, foodId: f.id, foodName: f.name, grams: mid, gramsLow: Math.round(lo), gramsHigh: Math.round(hi), confidence: it.confidence ?? 0.7, portions: f.portions, per100: per100(f), source: f.source };
     });
     const ok = mapped.filter((m) => !m.unmatched);
     return { items: ok, unmatched: mapped.filter((m) => m.unmatched).map((m) => m.name), totals: mealTotals(ok), stub, model };
+  }
+
+  // ---------------- photo readers: scale, packaged-food label, restaurant menu ----------------
+  // The photo goes to the AI model to be read and is never stored. Every reading is shown to the user
+  // to confirm or edit before it is saved.
+  async function readPhoto(kind, { image, note }) {
+    if (!ai.available() || !ai.read) return { error: 'no_ai' };
+    if (!image && !(note && String(note).trim().length > 2)) return { error: 'empty' };
+    try { return (await ai.read({ kind, image: image || null, note: note || '' })) || { error: 'unreadable' }; }
+    catch (e) { return { error: 'failed' }; }
+  }
+
+  async function readScale(u, { image }) {
+    const r = await readPhoto('scale', { image });
+    if (r.error) return { ok: false, reason: r.error, message: readError(r.error, 'the scale') };
+    const value = num(r.value), unit = r.unit === 'lb' ? 'lb' : r.unit === 'kg' ? 'kg' : null;
+    const conf = clampConf(r.confidence);
+    const kg = value == null || !unit ? null : unit === 'lb' ? round(value / 2.20462, 1) : round(value, 1);
+    if (kg == null || !(kg >= 30 && kg <= 300) || conf < 0.5) {
+      return { ok: false, reason: 'unclear', message: r.issue ? `I could not read the scale clearly (${String(r.issue).slice(0, 80)}). Please type the number.` : 'I could not read the scale clearly. Please type the number.' };
+    }
+    return { ok: true, value: round(value, 1), unit, kg, confidence: conf, model: r.model || null };
+  }
+
+  async function readLabel(u, { image, note }) {
+    const r = await readPhoto('label', { image, note });
+    if (r.error) return { ok: false, reason: r.error, message: readError(r.error, 'the label') };
+    const ps = macros(r.per_serving), p100 = r.per_100g ? macros(r.per_100g) : null;
+    const servingG = num(r.serving_g);
+    let per = ps, from = 'label';
+    // Only a per-100 g column is printed: work out one serving from it when the serving size is known.
+    if (per.kcal == null && p100?.kcal != null) {
+      per = servingG ? scaleMacros(p100, servingG / 100) : p100;
+      from = servingG ? 'label-100g' : 'label-100g-only';
+    }
+    if (r.readable === false || per.kcal == null || per.kcal > 3000) {
+      return { ok: false, reason: 'unclear', message: r.issue ? `I could not read the nutrition panel (${String(r.issue).slice(0, 80)}). Try again closer, with less glare.` : 'I could not read the nutrition panel. Try again closer, with less glare.' };
+    }
+    // Check the printed calories against the macros (4/4/9 kcal per g). A big gap usually means a misread digit.
+    const fromMacros = per.protein != null && per.carbs != null && per.fat != null ? per.protein * 4 + per.carbs * 4 + per.fat * 9 : null;
+    const mismatch = fromMacros != null && per.kcal > 40 && Math.abs(fromMacros - per.kcal) / per.kcal > 0.3;
+    return {
+      ok: true, product: r.product ? String(r.product).slice(0, 80) : null,
+      servingDesc: from === 'label-100g-only' ? '100 g' : r.serving_desc ? String(r.serving_desc).slice(0, 60) : servingG ? `${servingG} g` : '1 serving',
+      servingG: from === 'label-100g-only' ? 100 : servingG, servingsPerPack: num(r.servings_per_pack),
+      perServing: per, from, confidence: clampConf(r.confidence) * (mismatch ? 0.7 : 1),
+      check: mismatch ? 'The calories and the macros on this reading do not add up. Check the numbers against the pack.' : null,
+      model: r.model || null,
+    };
+  }
+
+  async function readMenu(u, { image, note }) {
+    const r = await readPhoto('menu', { image, note });
+    if (r.error) return { ok: false, reason: r.error, message: readError(r.error, 'the menu') };
+    const items = (Array.isArray(r.items) ? r.items : []).slice(0, 14).map((it) => {
+      const m = macros(it);
+      return { name: String(it.name || 'Item').slice(0, 70), price: it.price ? String(it.price).slice(0, 12) : null, ...m, printed: !!it.printed && m.kcal != null, confidence: clampConf(it.confidence) };
+    }).filter((it) => it.kcal != null && it.kcal <= 3000);
+    if (!items.length) return { ok: false, reason: 'unclear', message: r.issue ? `I could not find menu items with calories (${String(r.issue).slice(0, 80)}).` : 'I could not find menu items with calories. Try a closer photo, or type the restaurant and what you ordered.' };
+    return { ok: true, restaurant: r.restaurant ? String(r.restaurant).slice(0, 60) : null, items, model: r.model || null };
   }
 
   // ---------------- Insights ----------------
@@ -948,7 +1011,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     const days7 = [];
     for (let i = 6; i >= 0; i--) { const d = addDays(t, -i); days7.push({ date: d, protein: round(sum((data.days[d]?.meals || []).map((m) => m.protein))), fluid: sum((data.days[d]?.water || []).map((w) => w.ml)) }); }
     return {
-      date: t, meals: meals.map((m) => ({ ...m, items: m.items.map((i) => ({ ...i, name: findFood(i.foodId)?.name })) })),
+      date: t, meals: meals.map((m) => ({ ...m, items: m.items.map((i) => ({ ...i, name: i.custom ? i.name : findFood(i.foodId)?.name })) })),
       totals: Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, round(v)])),
       weightEstimated: c.body.weightEstimated,
       targets: { kcal: c.en.need, protein: round(pt * kg), proteinRange: c.body.weightEstimated ? c.body.kgRange.map((x) => round(pt * x)) : null, carbsRange: [round(0.45 * c.en.need / 4), round(0.6 * c.en.need / 4)], fat: round(0.3 * c.en.need / 9), fiber: round(14 * c.en.need / 1000) },
@@ -1598,13 +1661,13 @@ Request: ${req}`;
     await save(u, 'profile', p);
     return deficit(u);
   }
-  async function logWeight(u, { kg }) {
+  async function logWeight(u, { kg, source }) {
     const w = Number(kg);
     if (!(w >= 30 && w <= 300)) throw new Error('Please enter a weight between 30 and 300 kg.');
     const p = await store.get(u, 'profile');
     const t = today();
     const before = p.weightKg || null;
-    p.weightLog = [...(p.weightLog || []).filter((x) => x.date !== t), { date: t, kg: w }].slice(-120);
+    p.weightLog = [...(p.weightLog || []).filter((x) => x.date !== t), { date: t, kg: w, ...(source === 'photo' ? { source: 'photo' } : {}) }].slice(-120);
     // Targets follow the smoothed trend, not a single weigh-in, so one heavy morning never moves protein or water.
     const tr = trendWeights(p.weightLog);
     p.weightKg = round(tr[tr.length - 1].trend, 1);
@@ -2124,7 +2187,7 @@ Request: ${req}`;
     return { start: minToClock(c.night.bedStartMin), end: minToClock(c.night.bedEndMin), tstH: c.night.tstH, confirmed: !!c.night.confirmed };
   }
   async function devicesCatalog() { return DEVICE_CATALOG; }
-  async function searchFood(u, { q }) { return searchFoods(q, 10).map((f) => ({ id: f.id, name: f.name, kcal: f.kcal, portions: f.portions })); }
+  async function searchFood(u, { q }) { return searchFoods(q, 10).map((f) => ({ id: f.id, name: f.name, kcal: f.kcal, portions: f.portions, per100: per100(f) })); }
   async function baseline(u) {
     const { data, wear } = await ctx(u);
     const c = computeCore(data, wear, today());
@@ -2135,7 +2198,7 @@ Request: ${req}`;
 
   return {
     bootstrap, completeOnboarding, seedDemoPersona, getToday, checkin, oneThingRespond, oneThingOutcome,
-    logMeal, deleteMeal, logWater, logNap, setCheckinTime, logCaffeine, logAlcohol, logSupplement, undoLast, logMenu, analyzeFood, searchFood,
+    logMeal, deleteMeal, logWater, logNap, setCheckinTime, logCaffeine, logAlcohol, logSupplement, undoLast, logMenu, analyzeFood, searchFood, readScale, readLabel, readMenu,
     insights, trackers, progressView, activityDetail, care, markLabsSeen, sleepDetail, recoveryDetail, nutritionDay, genieChat, genieStream, genieAction, flagAnswer, getMemory, updateMemory, geniePacket,
     progress, updateGoals, train, setTrainingGoal, logSet, logWorkout, deleteWorkout, overrideSession, logFitnessTest,
     labs, readLabReport, confirmLabs, cycle, setCycle, logCycleDay, deleteCycleData,
@@ -2148,6 +2211,30 @@ function mealSlotOf(m) { const n = String(m.name || '').toLowerCase(); for (cons
 function alertLabel(m) { const h = Math.floor(m / 60) % 24; const mm = Math.round(m % 60); return `${h % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`; }
 
 function mealName(m) { return m < 10 * 60 + 30 ? 'Breakfast' : m < 15 * 60 ? 'Lunch' : m < 17 * 60 + 30 ? 'Snack' : 'Dinner'; }
+
+// ---------------- photo reader helpers ----------------
+const per100 = (f) => ({ kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat, fiber: f.fiber });
+const num = (v) => { const n = typeof v === 'string' ? Number(v.replace(/[^0-9.\-]/g, '')) : Number(v); return v == null || v === '' || !Number.isFinite(n) || n < 0 ? null : n; };
+const clampConf = (c) => { const n = Number(c); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.6; };
+function macros(o) {
+  const out = {};
+  for (const k of ['kcal', 'protein', 'carbs', 'fat', 'fiber']) { const v = num(o?.[k]); out[k] = v == null ? null : Math.round(v * 10) / 10; }
+  return out;
+}
+function scaleMacros(m, k) { const out = {}; for (const [key, v] of Object.entries(m)) out[key] = v == null ? null : Math.round(v * k * 10) / 10; return out; }
+function readError(code, what) {
+  if (code === 'no_ai') return 'Photo reading needs the AI connection, which is not set up here. Please type it instead.';
+  if (code === 'empty') return 'Add a photo first.';
+  return `I could not read ${what} just now. Please try again or type it.`;
+}
+// A packaged or restaurant item as stored on a meal: nutrients per serving, number of servings eaten.
+function customItem(i, confirmed) {
+  const c = macros(i.custom);
+  if (c.kcal == null || c.kcal > 3000) throw new Error('Each item needs its calories.');
+  for (const k of ['protein', 'carbs', 'fat', 'fiber']) if (c[k] == null) c[k] = 0;
+  const servings = Math.max(0.25, Math.min(20, Number(i.servings) || 1));
+  return { name: String(i.name || 'Item').slice(0, 80), custom: c, servings, estimate: !!i.estimate, confidence: i.confidence ?? null, ...(i.servingDesc ? { servingDesc: String(i.servingDesc).slice(0, 60) } : {}), confirmed };
+}
 
 function stubFood(note) {
   const n = (note || '').toLowerCase();

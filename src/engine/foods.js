@@ -130,6 +130,16 @@ export function nutrientsFor(food, grams) {
 export function mealTotals(items) {
   const t = { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, kcalLow: 0, kcalHigh: 0 };
   for (const it of items) {
+    // Packaged food and restaurant items carry their own nutrients per serving (from the label or menu).
+    // Printed values count as exact; estimated ones get a +/-20% calorie range.
+    if (it.custom) {
+      const q = Number(it.servings) || 1;
+      for (const k of ['kcal', 'protein', 'carbs', 'fat', 'fiber']) t[k] += (Number(it.custom[k]) || 0) * q;
+      const kc = (Number(it.custom.kcal) || 0) * q;
+      t.kcalLow += it.estimate ? kc * 0.8 : kc;
+      t.kcalHigh += it.estimate ? kc * 1.2 : kc;
+      continue;
+    }
     const f = findFood(it.foodId);
     if (!f) continue;
     const n = nutrientsFor(f, it.grams);

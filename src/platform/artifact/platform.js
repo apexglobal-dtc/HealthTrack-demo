@@ -5,7 +5,7 @@ import { voiceDictate, voiceSpeak } from '../voice.js';
 import { createService } from '../../service/service.js';
 import { simulatedWearables } from '../wearables.js';
 import { createKV } from './browserKV.js';
-import { foodPrompt, labsPrompt, parseJson, dataUrlToBlob } from '../aiPrompts.js';
+import { foodPrompt, labsPrompt, readPrompt, parseJson, dataUrlToBlob } from '../aiPrompts.js';
 import { uid } from '../../engine/util.js';
 
 async function hash(s) {
@@ -63,6 +63,16 @@ export async function createArtifactPlatform(opts = {}) {
       if (!hasImage && !note) throw new Error('nothing to analyze');
       const r = parseJson(await ask(foodPrompt({ note, foodNames, hasImage }), opts));
       return { items: Array.isArray(r?.items) ? r.items : [], model: 'claude' };
+    },
+    async read({ kind, image, note }) {
+      const opts = { modelTier: 'default' };
+      let hasImage = false;
+      if (image) {
+        try { const lim = await caps.sample.limits(); if (lim?.images) { opts.images = [dataUrlToBlob(image)]; hasImage = true; } } catch (e) {}
+      }
+      if (!hasImage && !note) throw new Error('nothing to read');
+      const r = parseJson(await ask(readPrompt({ kind, note, hasImage }), opts));
+      return r ? { ...r, model: 'claude' } : null;
     },
     async labs({ text, markers }) {
       return parseJson(await ask(labsPrompt({ text, markers }), { modelTier: 'quick' }));
