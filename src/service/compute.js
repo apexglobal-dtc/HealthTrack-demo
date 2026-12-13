@@ -26,14 +26,18 @@ export function mergeSources(perDevice, devices, overrides = {}) {
     return Object.keys(perDevice).sort((a, b) => (prio[kindOf(b)] || 0) - (prio[kindOf(a)] || 0))[0] || null;
   };
   const sleepDev = pick('sleep', PRIORITY_SLEEP);
-  const stepsDev = Object.keys(perDevice).filter((d) => perDevice[d].steps?.length).sort((a, b) => (PRIORITY_STEPS[kindOf(b)] || 0) - (PRIORITY_STEPS[kindOf(a)] || 0))[0];
+  const stepsDev = Object.keys(perDevice).filter((d) => perDevice[d].steps?.some((s) => s.steps != null)).sort((a, b) => (PRIORITY_STEPS[kindOf(b)] || 0) - (PRIORITY_STEPS[kindOf(a)] || 0))[0];
   let nights = sleepDev ? perDevice[sleepDev].nights : [];
   // VO2 max comes from whichever device estimates it (often a watch while a ring owns sleep)
   const vo2ByDate = {};
   for (const d of Object.keys(perDevice)) for (const n of perDevice[d].nights || []) if (n.vo2max) vo2ByDate[n.date] = n.vo2max;
   if (Object.keys(vo2ByDate).length) nights = nights.map((n) => (n.vo2max || !vo2ByDate[n.date] ? n : { ...n, vo2max: vo2ByDate[n.date] }));
   const stepsByDate = {};
-  if (stepsDev) for (const s of perDevice[stepsDev].steps) stepsByDate[s.date] = s.steps;
+  if (stepsDev) for (const s of perDevice[stepsDev].steps) if (s.steps != null) stepsByDate[s.date] = s.steps;
+  // Measured active calories, from the same device as steps when it sends them, else any device that does
+  const activeKcalByDate = {};
+  const kcalDevs = Object.keys(perDevice).filter((d) => perDevice[d].steps?.some((s) => s.activeKcal != null)).sort((a, b) => (a === stepsDev ? -1 : b === stepsDev ? 1 : 0));
+  if (kcalDevs[0]) for (const s of perDevice[kcalDevs[0]].steps) if (s.activeKcal != null) activeKcalByDate[s.date] = s.activeKcal;
   const workouts = [];
   for (const d of Object.keys(perDevice)) {
     for (const w of perDevice[d].workouts || []) {
@@ -45,7 +49,7 @@ export function mergeSources(perDevice, devices, overrides = {}) {
   const PRIORITY_DAY = { watch: 4, band: 3, ring: 2 };
   const dayDev = Object.keys(perDevice).filter((d) => perDevice[d].daytime?.length).sort((a, b) => (PRIORITY_DAY[kindOf(b)] || 0) - (PRIORITY_DAY[kindOf(a)] || 0))[0] || null;
   const daytime = dayDev ? perDevice[dayDev].daytime : [];
-  return { nights, stepsByDate, workouts, sleepDev, stepsDev, daytime, dayDev };
+  return { nights, stepsByDate, activeKcalByDate, workouts, sleepDev, stepsDev, daytime, dayDev, kcalDev: kcalDevs[0] || null };
 }
 
 export function assemble(data, wear, date) {
@@ -82,7 +86,7 @@ export function assemble(data, wear, date) {
   // phone steps for phone-only days from live tracking
   const stepsByDate = { ...wear.stepsByDate };
   for (const [d, day] of Object.entries(data.days)) if (day.extraSteps) stepsByDate[d] = (stepsByDate[d] || 0) + day.extraSteps;
-  return { nights, workouts: workouts.sort((a, b) => (a.date < b.date ? -1 : 1)), stepsByDate };
+  return { nights, workouts: workouts.sort((a, b) => (a.date < b.date ? -1 : 1)), stepsByDate, activeKcalByDate: wear.activeKcalByDate || {} };
 }
 
 export function bedtimeMin(profile, nights) {

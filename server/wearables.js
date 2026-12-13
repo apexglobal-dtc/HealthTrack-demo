@@ -93,7 +93,8 @@ export function owMap({ device, sleep = [], recovery = [], activity = [], workou
     if (byDate[d]) { if (v != null) { byDate[d].hrv = Math.round(v * 10) / 10; byDate[d].hrvMethod = method; } if (r.resting_heart_rate_bpm != null) byDate[d].rhr = r.resting_heart_rate_bpm; }
   }
   const nights = Object.values(byDate).sort((a, b) => (a.date < b.date ? -1 : 1));
-  const stepRows = activity.filter((a) => a.steps != null).map((a) => ({ date: String(a.date).slice(0, 10), steps: a.steps, source: device }));
+  // active_calories_kcal is the wearable's measured active energy; it replaces our step-based estimate of calories burnt
+  const stepRows = activity.filter((a) => a.steps != null || a.active_calories_kcal != null).map((a) => ({ date: String(a.date).slice(0, 10), steps: a.steps ?? null, activeKcal: a.active_calories_kcal ?? null, source: device }));
   const wos = workouts.map((w) => {
     const st = owLocal(w.start_time, w.zone_offset);
     const type = String(w.type || w.name || 'Workout').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -252,7 +253,8 @@ export function junctionMap({ device, sleep = [], activity = [], workouts = [], 
     if (!byDate[n.date] || n.tstH > byDate[n.date].tstH) byDate[n.date] = n;
   }
   const nights = Object.values(byDate).sort((a, b) => (a.date < b.date ? -1 : 1));
-  const stepRows = activity.filter((a) => a.steps != null).map((a) => ({ date: String(a.calendar_date).slice(0, 10), steps: a.steps, source: device }));
+  // calories_active is the wearable's measured active energy; it replaces our step-based estimate of calories burnt
+  const stepRows = activity.filter((a) => a.steps != null || a.calories_active != null).map((a) => ({ date: String(a.calendar_date).slice(0, 10), steps: a.steps ?? null, activeKcal: a.calories_active ?? null, source: device }));
   const wos = workouts.map((w) => {
     const st = owLocal(w.time_start, w.timezone_offset ?? null);
     const type = String(w.sport?.name || w.title || 'Workout');

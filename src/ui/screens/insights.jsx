@@ -186,7 +186,9 @@ export function Nutrition() {
           {macro('Protein', d.totals.protein, tg.protein, 'var(--violet)')}
           {macro('Carbs', d.totals.carbs, tg.carbsRange, 'var(--amber)')}
           {macro('Fiber', d.totals.fiber, tg.fiber, 'var(--green)')}
+          {macro('Fat', d.totals.fat, tg.fat, 'var(--coral)')}
         </div>
+        {d.estimates?.meals > 0 && <p className="xs" style={{ margin: '10px 0 0' }}><span className="badge sim">{d.estimates.meals} of {d.estimates.of} {d.estimates.of === 1 ? 'entry is an estimate' : 'entries are estimates'}</span> <span className="muted">Plate photos, spoken meals and restaurant items without printed calories are counted as estimates.</span></p>}
         <p className="xs muted" style={{ marginBottom: 0 }}>{d.score ? `${d.score.confirmed} of ${d.score.usual} usual meals logged, so food counts ${Math.round(d.score.cov * 100)}% of its share today. Fuel scores energy range, protein and fibre; meal timing is tracked, not scored.` : 'No meals logged yet today. Snap your first meal and your Fuel score appears here.'}</p>
       </div>
       {d.showCalories && d.burn && <EnergyInOut b={d.burn} />}
@@ -249,39 +251,54 @@ const wFmt = (kg, units) => (kg == null ? '--' : units === 'imperial' ? `${toLb(
 const wIn = (v, units) => (v === '' || v == null ? '' : units === 'imperial' ? Math.round((Number(v) / 2.2046) * 10) / 10 : Number(v));
 const shortDate = (d) => new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-// Calories in (food logged) against calories out (resting + movement + workouts), so far today.
+// Calories eaten against calories burnt today, and the balance against the goal.
+// Burnt = resting energy + active calories (measured by the wearable when it sends them, else estimated
+// from steps and workouts). Wearable data refreshes on app load, at most every 15 minutes.
 function EnergyInOut({ b }) {
+  const { go } = useApp();
   const [open, setOpen] = useState(false);
-  const k = (v) => Math.round(v).toLocaleString();
+  const k = (v) => Math.round(Math.abs(v)).toLocaleString();
   const net = b.net;
+  const deficit = net < 0;
+  const tile = (bg, label, value, sub) => (
+    <div style={{ flex: 1, background: bg, borderRadius: 14, padding: '10px 12px', minWidth: 0 }}>
+      <div className="xs muted">{label}</div>
+      {value}
+      {sub && <div className="xs muted" style={{ marginTop: 2 }}>{sub}</div>}
+    </div>
+  );
+  const goalLine = b.targetNet < -50 ? `Your goal is a deficit of about ${k(b.targetNet)} kcal a day.` : b.targetNet > 50 ? `Your goal is a surplus of about ${k(b.targetNet)} kcal a day.` : 'Your goal is to stay close to even.';
   return (
     <div className="card">
-      <div className="row between"><h3 style={{ margin: 0 }}>Calories in and out</h3><span className="xs muted">{b.partial ? 'So far today' : 'Whole day'}</span></div>
-      <div className="row" style={{ gap: 10, marginTop: 12 }}>
-        <div style={{ flex: 1, background: 'var(--tint-amber)', borderRadius: 14, padding: '10px 12px' }}>
-          <div className="xs muted">Consumed</div><b className="num" style={{ fontSize: 20 }}>{k(b.eaten)}</b><span className="xs muted"> kcal</span>
-        </div>
-        <div style={{ flex: 1, background: 'var(--tint-blue)', borderRadius: 14, padding: '10px 12px' }}>
-          <div className="xs muted">Burned</div><b className="num" style={{ fontSize: 20 }}>{k(b.total)}</b><span className="xs muted"> kcal</span>
-        </div>
-        <div style={{ flex: 1, background: 'var(--surface2)', borderRadius: 14, padding: '10px 12px' }}>
-          <div className="xs muted">Net</div><b className="num" style={{ fontSize: 20 }}>{net > 0 ? '+' : net < 0 ? '−' : ''}{k(Math.abs(net))}</b><span className="xs muted"> kcal</span>
-        </div>
+      <div className="row between"><h3 style={{ margin: 0 }}>Eaten, burnt and balance</h3><span className="xs muted">{b.partial ? 'So far today' : 'Whole day'}</span></div>
+      <div className="row" style={{ gap: 8, marginTop: 12 }}>
+        {tile('var(--tint-amber)', 'Eaten', <><b className="num" style={{ fontSize: 20 }}>{k(b.eaten)}</b><span className="xs muted"> kcal</span></>)}
+        {b.wearable
+          ? tile('var(--tint-blue)', 'Burnt', <><b className="num" style={{ fontSize: 20 }}>{k(b.total)}</b><span className="xs muted"> kcal</span></>, b.measured ? 'from your wearable' : 'estimated')
+          : tile('var(--tint-blue)', 'Burnt', <b className="small">Not connected</b>, <button className="link xs" onClick={() => go('devices')}>Connect a wearable</button>)}
+        {tile('var(--surface2)', deficit ? 'Deficit' : 'Surplus', <><b className="num" style={{ fontSize: 20, color: deficit ? 'var(--green)' : 'var(--amber)' }}>{k(net)}</b><span className="xs muted"> kcal</span></>, b.wearable ? null : 'estimate')}
       </div>
       <p className="xs muted" style={{ margin: '10px 0 0' }}>
-        {b.partial ? `About ${k(b.fullDay)} kcal by the end of a usual day. ` : ''}{net < 0 ? 'You have burned more than you have consumed so far.' : 'You have consumed more than you have burned so far.'}
-        {' '}<button className="link xs" onClick={() => setOpen(!open)}>{open ? 'Hide breakdown' : 'How burned is worked out'}</button>
+        {deficit ? 'You have burnt more than you have eaten so far.' : 'You have eaten more than you have burnt so far.'} {goalLine}
+        {b.partial ? ` A usual full day burns about ${k(b.fullDay)} kcal.` : ''}
+      </p>
+      <p className="xs muted" style={{ margin: '6px 0 0' }}>
+        {b.wearable
+          ? (b.updatedMin != null ? `Wearable data updated at ${clock(b.updatedMin)}${b.live ? '. It refreshes when you open the app, every 15 minutes at most.' : ' (simulated).'}` : null)
+          : 'No wearable connected, so burnt is only an estimate from your profile, steps you enter and logged workouts.'}
+        {' '}<button className="link xs" onClick={() => setOpen(!open)}>{open ? 'Hide breakdown' : 'How burnt is worked out'}</button>
       </p>
       {open && (
         <div className="small" style={{ marginTop: 8, background: 'var(--surface2)', borderRadius: 12, padding: '10px 12px' }}>
           <div className="kv"><span>Resting (your body at rest)</span><b className="num">{k(b.resting)}</b></div>
-          {b.measured ? <div className="kv"><span>Active, from your wearable</span><b className="num">{k(b.active)}</b></div> : (
+          {b.measured ? <div className="kv"><span>Active, measured by your wearable</span><b className="num">{k(b.active)}</b></div> : (
             <>
               <div className="kv"><span>Moving around{b.steps != null ? ` (${k(b.steps)} steps)` : ''}</span><b className="num">{k(b.movement)}</b></div>
               <div className="kv"><span>Workouts{b.workoutList.length ? ` (${b.workoutList.map((w) => `${w.type} ${w.minutes} min`).join(', ')})` : ''}</span><b className="num">{k(b.workouts)}</b></div>
             </>
           )}
-          <div className="xs muted" style={{ marginTop: 6 }}>An estimate from your age, height, weight, steps and workouts. Wearable active calories are used when available.</div>
+          <div className="kv"><span>Total burnt</span><b className="num">{k(b.total)}</b></div>
+          <div className="xs muted" style={{ marginTop: 6 }}>Resting comes from your age, height and weight. Active calories come from your wearable when it sends them; otherwise they are estimated from steps and workouts.</div>
         </div>
       )}
     </div>
