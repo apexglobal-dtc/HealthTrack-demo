@@ -24,7 +24,7 @@ There are two ways to run the same code:
 - Navigation: no back buttons. Use the tab bar, or swipe in from the left edge to go back a step; full-screen flows have a close button.
 - Insights: tiles for 7 pillars, "how your status is made", sleep, recovery (HRV and resting HR against your own normal band), food and water with calorie ranges, caffeine cut-off.
 - Health Genie (centre tab, press and hold for quick actions): chat grounded in today's numbers, safety router (chest pain, breathing, fainting, self-harm, eating disorder, pregnancy) with fixed copy, proposed actions you confirm (move workout, reminder, log water), memory you can edit, voice.
-- Log: food photo with S/M/L portions, say-it logging, water, coffee, workout, check-in, period, lab PDF.
+- Log: food photo in three modes (plate estimate with S/M/L portions and macros; packaged-food label read from the nutrition panel; restaurant menu, receipt or order screen, with printed calories kept apart from estimates), weight from a photo of the scale (read, then confirmed before saving), say-it logging, water, coffee, workout, check-in, period, lab PDF. Photos are sent to Claude to be read and are never stored. Without an AI key, the label, menu and scale readers stay hidden.
 - Progress: momentum, focus habit streak, 12-week calendar, goals, fitness ladder, weekly review story.
 - Train: plan from goal/days/minutes, daily verdict (Push / As planned / Lighter / Rest) from Readiness, set logger with 2-for-2 progression and rest timer, live workout, history, Fitness Score, load balance (ACWR) and deload check, safety screen.
 - Labs: PDF upload (read in the browser with pdf.js), rule parser plus Claude, confirm each value, Foundation score, marker detail with range bar.

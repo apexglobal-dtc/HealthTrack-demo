@@ -18,7 +18,7 @@ export async function GET() { return NextResponse.json({ available: ai.available
 export async function POST(req, { params }) {
   const { kind } = await params;
   if (!ai.available()) return NextResponse.json({ error: 'AI not configured' }, { status: 503 });
-  if (!['genie', 'food', 'labs'].includes(kind)) return NextResponse.json({ error: 'Unknown' }, { status: 404 });
+  if (!['genie', 'food', 'labs', 'read'].includes(kind)) return NextResponse.json({ error: 'Unknown' }, { status: 404 });
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0] || 'local';
   if (limited(ip)) return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
   const body = await req.json().catch(() => null);
