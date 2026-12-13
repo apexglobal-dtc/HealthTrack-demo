@@ -133,3 +133,28 @@ test('Health Genie answers "what is my plan for today" from the day plan', async
   assert.match(r.reply, /2 of 6/);
   assert.match(stubReply(packet, 'Give me an update').reply, /plan for today/);
 });
+
+test('notifications: derived from today, can be read and switched off', async () => {
+  const svc = createService({ store: memoryStore(), wearables: simulatedWearables(), ai: stubAI(), now: () => new Date(2026, 11, 10, 16, 0, 0) });
+  await svc.seedDemoPersona('n1');
+  const n = await svc.notifications('n1');
+  assert.equal(n.rules.length, 3);
+  assert.ok(n.rules.every((r) => r.on));
+  assert.equal(n.unread, n.items.length);
+  assert.ok(n.items.every((x) => x.title && x.body && x.id.startsWith(x.rule)));
+  // reading clears the unread count, and the message stays listed
+  if (n.items.length) {
+    await svc.notificationAction('n1', { op: 'read', ids: n.items.map((x) => x.id) });
+    const r = await svc.notifications('n1');
+    assert.equal(r.unread, 0);
+    assert.equal(r.items.length, n.items.length);
+  }
+  // switching a rule off removes its messages
+  const rule = n.items[0]?.rule || 'step';
+  await svc.notificationAction('n1', { op: 'rule', rule, on: false });
+  const off = await svc.notifications('n1');
+  assert.ok(!off.items.some((x) => x.rule === rule));
+  assert.equal(off.rules.find((r) => r.id === rule).on, false);
+  // unknown operations and rules are refused
+  assert.equal((await svc.notificationAction('n1', { op: 'rule', rule: 'nope', on: false })).ok, false);
+});
