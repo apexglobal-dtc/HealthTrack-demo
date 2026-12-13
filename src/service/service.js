@@ -67,6 +67,8 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     }
     const wear = mergeSources(per, data.devices, data.profile.sourceOverrides || {});
     wear.perDevice = per; // kept for the data report (what each device actually sends)
+    wear.fetchedMin = now().getHours() * 60 + now().getMinutes(); // shown as "updated at" on the Nutrition page
+    wear.live = live;
     cache.set(u, { key, wear });
     return wear;
   }
@@ -771,7 +773,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     if (!items.length) throw new Error('Add at least one item to log.');
     const tot = mealTotals(items);
     // Plate photos and menu items without printed calories are estimates; the Nutrition page counts them.
-    const estimate = meal.source === 'photo' || items.some((i) => i.estimate);
+    const estimate = meal.source === 'photo' || meal.source === 'voice' || items.some((i) => i.estimate);
     const rec = { id: uid('meal'), minute: meal.minute ?? nowMin(), name: meal.name || mealName(nowMin()), items, ...tot, confirmed: !!meal.confirmed, source: meal.source || 'manual', ...(estimate ? { estimate: true } : {}), ...(meal.slot ? { slot: meal.slot } : {}) };
     await mutateDay(u, t, (d) => { (d.meals ||= []).push(rec); });
     if (meal.saveAsUsual) {
@@ -994,7 +996,7 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
     let steps = c.asm.stepsByDate[d];
     if (steps == null && isToday) steps = Math.round((c.asm.stepsByDate[addDays(t, -1)] || 4000) * Math.min(1, Math.max(0, (now().getHours() - 6) / 14)));
     const wk = c.asm.workouts.filter((w) => w.date === d && (!isToday || (w.startMin ?? 0) + (w.minutes || 0) <= nm));
-    const activeKcal = data.days[d]?.activeKcal ?? null;
+    const activeKcal = data.days[d]?.activeKcal ?? c.asm.activeKcalByDate?.[d] ?? null;
     return caloriesBurned({ REE: c.en.REE, weightKg: bodyBasis(data.profile).kg, steps, workouts: wk, activeKcal, dayFraction: isToday ? nm / 1440 : 1 });
   }
 
@@ -1017,7 +1019,15 @@ export function createService({ store, wearables, ai, now = () => new Date() }) 
       targets: { kcal: c.en.need, protein: round(pt * kg), proteinRange: c.body.weightEstimated ? c.body.kgRange.map((x) => round(pt * x)) : null, carbsRange: [round(0.45 * c.en.need / 4), round(0.6 * c.en.need / 4)], fat: round(0.3 * c.en.need / 9), fiber: round(14 * c.en.need / 1000) },
       kcalRange: meals.length ? [sum(meals.map((m) => m.kcalLow || m.kcal)), sum(meals.map((m) => m.kcalHigh || m.kcal))] : null,
       score: c.nutrition, showCalories, idea: { ...idea, ...mealTotals(idea.items), items: idea.items.map((i) => ({ ...i, name: findFood(i.foodId)?.name })) },
-      burn: (() => { const b = burnFor(data, c, t); const eatenK = meals.length ? round(tot.kcal) : 0; return { ...b, eaten: eatenK, net: energyBalance({ eatenKcal: eatenK, burnedKcal: b.total }), fullDay: data.profile.weightGoal === 'lose' ? round(c.en.REE * c.en.AF) : round(c.en.need) }; })(),
+      burn: (() => {
+        const b = burnFor(data, c, t); const eatenK = meals.length ? round(tot.kcal) : 0;
+        const fullDay = data.profile.weightGoal === 'lose' ? round(c.en.REE * c.en.AF) : round(c.en.need);
+        // Balance target from the goal: intake target minus a usual day's burn (negative = planned deficit)
+        const targetNet = round(c.en.need - fullDay);
+        return { ...b, eaten: eatenK, net: energyBalance({ eatenKcal: eatenK, burnedKcal: b.total }), fullDay, targetNet, goal: data.profile.weightGoal || 'maintain',
+          wearable: c.hasWearable, live: !!wear.live, updatedMin: wear.fetchedMin ?? null };
+      })(),
+      estimates: { meals: meals.filter((m) => m.estimate || m.source === 'photo' || m.source === 'voice').length, of: meals.length },
       water: { fluid: c.fluid, target: c.wt, range: c.wtRange, logs: c.day.water || [] }, caffeine: { logs: c.day.caffeine || [], cutoffMin: c.bed - 8.8 * 60, bed: c.bed }, days7,
       pillar: c.nut, hydration: c.hydration, alcohol: c.day.alcohol || 0, lateCaffeine: !!c.nutrition?.lateCaf,
       targetsNote: data.profile.targetsNote && data.profile.targetsNote.date >= addDays(t, -1) ? data.profile.targetsNote : null,

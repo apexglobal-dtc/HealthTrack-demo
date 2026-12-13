@@ -97,3 +97,24 @@ test('plate photo meals are marked as estimates', async () => {
   const r = await svc.logMeal('u', { items: [{ foodId: 'banana', grams: 120, gramsLow: 90, gramsHigh: 150 }], confirmed: true, source: 'photo' });
   assert.equal(r.estimate, true);
 });
+
+test('nutrition page: wearable active calories, estimate count and goal balance', async () => {
+  const { owMap, junctionMap } = await import('../server/wearables.js');
+  const { mergeSources } = await import('../src/service/compute.js');
+  const ow = owMap({ device: 'oura', activity: [{ date: '2026-12-13', steps: 8000, active_calories_kcal: 412 }] });
+  assert.equal(ow.steps[0].activeKcal, 412);
+  const jx = junctionMap({ device: 'oura', activity: [{ calendar_date: '2026-12-13', steps: 8000, calories_active: 380 }] });
+  assert.equal(jx.steps[0].activeKcal, 380);
+  const merged = mergeSources({ oura: jx }, [{ id: 'oura', connected: true }]);
+  assert.equal(merged.activeKcalByDate['2026-12-13'], 380);
+  assert.equal(merged.stepsByDate['2026-12-13'], 8000);
+
+  const svc = await svcWith({});
+  await svc.logMeal('u', { items: [{ foodId: 'banana', grams: 120 }], confirmed: true, source: 'photo' });
+  await svc.logMeal('u', { items: [{ name: 'Bar', custom: { kcal: 190 } }], confirmed: true, source: 'label' });
+  const d = await svc.nutritionDay('u', {});
+  assert.deepEqual(d.estimates, { meals: 1, of: 2 });
+  assert.equal(d.burn.wearable, false);
+  assert.equal(typeof d.burn.targetNet, 'number');
+  assert.ok(d.totals.fat != null);
+});
