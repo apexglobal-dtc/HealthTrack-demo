@@ -2161,6 +2161,186 @@ Request: ${req}`;
     });
     return { days: 14, devices: rows, baselineNights: (wear.nights || []).filter((n) => n.hrv && n.date > addDays(t, -30)).length };
   }
+  // ---------------- Desktop dashboard (read only) ----------------
+  // Every daily data point for the last N days in one call, for the desktop web dashboard.
+  // Reads only: it never writes to the store, so an admin can open any member without changing their data.
+  async function dashboard(u, { days = 30, date = null } = {}) {
+    const { data, wear } = await ctx(u);
+    const t = today();
+    const p = data.profile;
+    const N = Math.max(7, Math.min(75, Math.round(Number(days) || 30)));
+    const from = addDays(t, -(N - 1));
+    const r1 = (v, d = 0) => (v == null || !Number.isFinite(v) ? null : round(v, d));
+    const wl = trendWeights(p.weightLog || []);
+    const wByDate = Object.fromEntries(wl.map((x) => [x.date, x]));
+    // Trend weight on every day: straight line between weigh-ins, carried after the last one.
+    const trendOn = (d) => {
+      let a = null, b = null;
+      for (const x of wl) { if (x.date <= d) a = x; else { b = x; break; } }
+      if (!a) return null;
+      if (!b) return a.trend;
+      return a.trend + ((b.trend - a.trend) * daysBetween(a.date, d)) / Math.max(1, daysBetween(a.date, b.date));
+    };
+    const periods = (data.cycle.periods || []).slice().sort((x, y) => (x.start < y.start ? -1 : 1));
+    // Cycle day as it was on each day (periods known by then), not counted from today's prediction.
+    const cycleOn = (d, nights) => {
+      if (!data.cycle.enabled) return null;
+      const known = periods.filter((x) => x.start <= d);
+      if (!known.length) return null;
+      const pred = predict({ ...data.cycle, periods: known }, d);
+      const ph = pred ? phaseOn(pred, data.cycle, nights, d) : null;
+      return pred ? { day: pred.CD, phase: ph?.phase || null } : null;
+    };
+    const rows = [];
+    let last = null;
+    for (let i = N - 1; i >= 0; i--) {
+      const d = addDays(t, -i);
+      const c = computeCore(data, wear, d);
+      last = c;
+      const n = c.night;
+      const meals = c.day.meals || [];
+      const eaten = meals.length ? meals.reduce((a, m) => ({ kcal: a.kcal + (m.kcal || 0), protein: a.protein + (m.protein || 0), carbs: a.carbs + (m.carbs || 0), fat: a.fat + (m.fat || 0), fiber: a.fiber + (m.fiber || 0) }), { kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }) : null;
+      let st = null, en = null;
+      try { st = stressFor(data, wear, c, d); en = energyFor(data, wear, c, d, st); } catch (e) { /* not enough data that day */ }
+      const wos = c.asm.workouts.filter((w) => w.date === d);
+      const w = wByDate[d];
+      rows.push({
+        date: d,
+        status: r1(c.fused.WS), band: c.band?.name || null,
+        scores: { sleep: r1(c.sleep?.score), recovery: r1(c.recovery?.score), activity: r1(c.activity?.score), nutrition: r1(c.nut?.score), fuel: r1(c.nutrition?.score), hydration: r1(c.hydration?.score), readiness: r1(c.ready) },
+        sleep: n ? { hours: r1(n.tstH, 2), eff: n.eff != null ? r1(n.eff * 100) : null, deep: r1(n.deepH, 2), rem: r1(n.remH, 2), light: r1(n.lightH, 2), awake: r1(n.awakeH, 2), bed: n.bedStartMin ?? null, wake: n.bedEndMin ?? null, source: n.source || null, estimate: !!n.estimate, need: r1(c.N.N, 2) } : null,
+        heart: n ? { hrv: r1(n.hrv, 1), hrvMethod: n.hrvMethod || null, rhr: r1(n.rhr, 1), resp: r1(n.respRate, 1), temp: r1(n.skinTempDev, 2), vo2: r1(n.vo2max, 1) } : null,
+        steps: c.asm.stepsByDate[d] ?? null, activeKcal: c.asm.activeKcalByDate?.[d] ?? null,
+        workouts: wos.map((x) => ({ type: x.type, minutes: x.minutes ?? null, start: x.startMin ?? null, avgHr: x.avgHr ?? null, maxHr: x.maxHr ?? null, distanceKm: x.distanceKm ?? null, zones: x.zones || null, strength: !!x.strength, source: x.source || 'manual' })),
+        food: { meals: meals.map((m) => ({ name: m.name, minute: m.minute ?? null, kcal: r1(m.kcal), protein: r1(m.protein), carbs: r1(m.carbs), fat: r1(m.fat), source: m.source || null })), totals: eaten && { kcal: r1(eaten.kcal), protein: r1(eaten.protein), carbs: r1(eaten.carbs), fat: r1(eaten.fat), fiber: r1(eaten.fiber) }, need: r1(c.en?.need) },
+        water: { ml: c.fluid, target: c.wt }, caffeine: sum((c.day.caffeine || []).map((x) => x.mg || 0)), alcohol: c.day.alcohol || 0,
+        checkin: c.checkin ? { energy: c.checkin.energy ?? null, soreness: c.checkin.soreness ?? null, stress: c.checkin.stress ?? null, mood: c.checkin.mood ?? null, sleepHours: c.checkin.sleepHours ?? null } : null,
+        stress: st ? { am: st.am?.value ?? null, pm: st.pm?.value ?? null, day: st.day ?? null } : null,
+        energy: en ? { wake: en.atWake ?? null, now: en.now ?? null, low: en.curve?.length ? Math.min(...en.curve.map((x) => x.v)) : null } : null,
+        weight: w || trendOn(d) != null ? { kg: w ? r1(w.kg, 1) : null, trend: r1(trendOn(d), 2) } : null,
+        cycle: cycleOn(d, c.asm.nights),
+      });
+    }
+    // Intraday heart rate (5-minute still stretches) and the energy curve for one chosen day
+    const focus = date && date >= from && date <= t ? date : t;
+    const dt = (wear.daytime || []).find((x) => x.date === focus) || null;
+    let curve = null;
+    try { const fc = computeCore(data, wear, focus); const s = stressFor(data, wear, fc, focus); curve = energyFor(data, wear, fc, focus, s)?.curve || null; } catch (e) { curve = null; }
+    const devs = (data.devices || []).map((x) => ({ id: x.id, name: x.name || deviceById(x.id)?.name || x.id, kind: deviceById(x.id)?.kind || null, connected: !!x.connected, provider: x.provider || 'simulated', phoneSource: x.phoneSource || null, connectedAt: x.connectedAt || null, pending: !!x.pending }));
+    const perDevice = Object.entries(wear.perDevice || {}).map(([id, d]) => ({
+      id, name: deviceById(id)?.name || id,
+      nights: (d.nights || []).filter((x) => x.date >= from).length,
+      days: (d.steps || []).filter((x) => x.date >= from && x.steps != null).length,
+      workouts: (d.workouts || []).filter((x) => x.date >= from).length,
+      daytime: (d.daytime || []).filter((x) => x.date >= from).length,
+      lastDate: [...(d.nights || []), ...(d.steps || [])].map((x) => x.date).sort().slice(-1)[0] || null,
+      usedFor: [wear.sleepDev === id && 'Sleep and recovery', wear.stepsDev === id && 'Steps', wear.dayDev === id && 'Stress', wear.kcalDev === id && 'Active calories'].filter(Boolean),
+    }));
+    return {
+      today: t, from, days: N, engineVersion: ENGINE_VERSION,
+      person: { name: p.name, age: ageFrom(p.dob, t), sex: p.sex, heightCm: p.heightCm ?? null, weightKg: p.weightKg ?? null, units: p.units || 'metric', goals: p.goals || [], demo: !!p.demo, createdAt: p.createdAt || null, plan: p.subscription?.plan || null, usualBed: p.usualBedMin ?? null, usualWake: p.usualWakeMin ?? null },
+      live: !!wear.live, hasWearable: !!last?.hasWearable, confidence: last?.conf || null, stepTarget: last?.activity?.target || 8000,
+      baseline: last ? { hrv: r1(last.base.hrvBaselineMs, 1), rhr: r1(last.base.rhrBaseline, 1), nights: last.base.validNights, active: !!last.base.active } : null,
+      devices: devs, perDevice,
+      rows,
+      intraday: { date: focus, hr: dt ? { am: dt.am || [], pm: dt.pm || [] } : null, energy: curve, source: wear.dayDev ? deviceById(wear.dayDev)?.name || wear.dayDev : null },
+      labs: (() => { try { const f = foundationScore(data.labs.results || [], t); return f ? { score: f.score ?? null } : null; } catch (e) { return null; } })(),
+    };
+  }
+
+  // ---------------- Provider comparison (read only) ----------------
+  // The same member's devices read through every wearable provider they have an account with
+  // (Open Wearables, Junction, Junction demo), side by side per day, with agreement statistics.
+  // Used to choose between the two pipelines during the test. Never writes to the store.
+  async function providerCompare(u, { days = 30 } = {}) {
+    const data = await load(u);
+    if (!data.profile) throw Object.assign(new Error('Finish onboarding first'), { code: 'no_profile' });
+    const p = data.profile;
+    const t = today();
+    const N = Math.max(7, Math.min(60, Math.round(Number(days) || 30)));
+    const from = addDays(t, -(N - 1));
+    const ids = p.wearableIds || {};
+    const ready = (wearables.providers?.() || []).filter((x) => x.ready && x.id !== 'simulated');
+    const NAMES = { open_wearables: 'Open Wearables', junction: 'Junction', junction_demo: 'Junction demo' };
+    const ORDER = ['open_wearables', 'junction', 'junction_demo'];
+    let sources = ready.filter((x) => ids[x.id]).sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id)).map((x) => ({ id: x.id, name: NAMES[x.id] || x.name, externalId: ids[x.id] }));
+    const devs = (data.devices || []).filter((d) => d.connected && !deviceById(d.id)?.vitals);
+    // The demo member has no real accounts: show a clearly labelled simulated example so the page can be tried.
+    const example = !sources.length && !!p.demo;
+    if (example) sources = [{ id: 'open_wearables', name: 'Open Wearables (simulated example)' }, { id: 'junction', name: 'Junction (simulated example)' }];
+    const metricsOf = (feed) => {
+      const by = {};
+      const at = (d) => (by[d] ||= { date: d });
+      for (const n of feed.nights || []) if (n.date >= from && n.date <= t) Object.assign(at(n.date), { sleepH: n.tstH ?? null, eff: n.eff != null ? round(n.eff * 100, 1) : null, deepH: n.deepH ?? null, remH: n.remH ?? null, hrv: n.hrv ?? null, rhr: n.rhr ?? null, bed: n.bedStartMin ?? null, wake: n.bedEndMin ?? null, hrvMethod: n.hrvMethod || null });
+      for (const s of feed.steps || []) if (s.date >= from && s.date <= t && s.steps != null) Object.assign(at(s.date), { steps: s.steps, activeKcal: s.activeKcal ?? null });
+      for (const w of feed.workouts || []) if (w.date >= from && w.date <= t) { const r = at(w.date); r.workouts = (r.workouts || 0) + 1; r.workoutMin = (r.workoutMin || 0) + (w.minutes || 0); }
+      for (const x of feed.daytime || []) if (x.date >= from && x.date <= t) { const all = [...(x.am || []), ...(x.pm || [])].map((s) => s.hr).filter((v) => v != null); if (all.length) Object.assign(at(x.date), { dayHr: round(mean(all), 1), stretches: all.length }); }
+      return by;
+    };
+    // simulated example: the second feed is the first one seen through a slightly different pipeline
+    const rnd = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h / 4294967296; };
+    const perturb = (feed, dev) => ({
+      nights: (feed.nights || []).filter((n) => rnd(`${dev}${n.date}n`) > 0.08).map((n) => ({ ...n, tstH: round(n.tstH + (rnd(`${dev}${n.date}t`) - 0.45) * 0.3, 2), eff: n.eff != null ? Math.min(1, round(n.eff + (rnd(`${dev}${n.date}e`) - 0.5) * 0.03, 3)) : n.eff, deepH: n.deepH != null ? round(n.deepH * (0.85 + rnd(`${dev}${n.date}d`) * 0.3), 2) : n.deepH, hrv: n.hrv != null ? round(n.hrv * (0.94 + rnd(`${dev}${n.date}h`) * 0.12), 1) : n.hrv, rhr: n.rhr != null ? round(n.rhr + (rnd(`${dev}${n.date}r`) - 0.5) * 1.5, 1) : n.rhr })),
+      steps: (feed.steps || []).filter((s) => rnd(`${dev}${s.date}s`) > 0.05).map((s) => ({ ...s, steps: s.steps != null ? Math.round(s.steps * (0.96 + rnd(`${dev}${s.date}x`) * 0.06)) : s.steps })),
+      workouts: (feed.workouts || []).filter((w) => rnd(`${dev}${w.date}w`) > 0.15),
+      daytime: (feed.daytime || []).filter((x) => rnd(`${dev}${x.date}y`) > 0.2),
+    });
+    const METRICS = ['sleepH', 'eff', 'deepH', 'remH', 'hrv', 'rhr', 'steps', 'workoutMin', 'dayHr'];
+    const out = [];
+    for (const d of devs) {
+      const feeds = [];
+      for (const s of sources) {
+        try {
+          let feed;
+          if (example) {
+            const base = await wearables.fetch({ userId: u, seed: p.seed, device: d.id, provider: 'simulated', from: addDays(from, -1), to: t, periods: p.simPeriods || null, wakeMin: p.usualWakeMin ?? null });
+            feed = s.id === 'junction' ? perturb(base, d.id) : base;
+          } else {
+            feed = await wearables.fetch({ userId: u, seed: p.seed, device: d.id, provider: s.id, externalId: s.externalId, phoneSource: d.phoneSource || null, from: addDays(from, -1), to: t, periods: null, wakeMin: null });
+          }
+          const by = metricsOf(feed);
+          const nights = Object.values(by).filter((r) => r.sleepH != null);
+          feeds.push({ source: s.id, by, coverage: {
+            nights: nights.length, stages: nights.filter((r) => r.deepH != null).length, hrv: nights.filter((r) => r.hrv != null).length, rhr: nights.filter((r) => r.rhr != null).length,
+            hrvMethod: nights.find((r) => r.hrvMethod)?.hrvMethod || null, stepDays: Object.values(by).filter((r) => r.steps != null).length,
+            workouts: Object.values(by).reduce((a, r) => a + (r.workouts || 0), 0), daytimeDays: Object.values(by).filter((r) => r.dayHr != null).length,
+            lastDate: Object.keys(by).sort().slice(-1)[0] || null,
+          }, error: null });
+        } catch (e) {
+          feeds.push({ source: s.id, by: {}, coverage: null, error: String(e?.message || e).slice(0, 200) });
+        }
+      }
+      const rows = [];
+      for (let i = N - 1; i >= 0; i--) { const date = addDays(t, -i); const r = { date }; for (const f of feeds) r[f.source] = f.by[date] || null; rows.push(r); }
+      // agreement between the first two sources that returned data
+      const ok = feeds.filter((f) => !f.error);
+      const [A, B] = ok;
+      const stats = A && B ? Object.fromEntries(METRICS.map((m) => {
+        const a = rows.map((r) => r[A.source]?.[m]).filter((v) => v != null), b = rows.map((r) => r[B.source]?.[m]).filter((v) => v != null);
+        const pairs = rows.map((r) => [r[A.source]?.[m], r[B.source]?.[m]]).filter(([x, y]) => x != null && y != null);
+        const diffs = pairs.map(([x, y]) => y - x);
+        const ma = a.length ? mean(a) : null, mb = b.length ? mean(b) : null;
+        const mad = diffs.length ? mean(diffs.map(Math.abs)) : null;
+        let corr = null;
+        if (pairs.length >= 5) {
+          const mx = mean(pairs.map((q) => q[0])), my = mean(pairs.map((q) => q[1]));
+          const sxy = sum(pairs.map(([x, y]) => (x - mx) * (y - my))), sxx = sum(pairs.map(([x]) => (x - mx) ** 2)), syy = sum(pairs.map(([, y]) => (y - my) ** 2));
+          corr = sxx > 0 && syy > 0 ? round(sxy / Math.sqrt(sxx * syy), 2) : null;
+        }
+        return [m, { a: a.length, b: b.length, both: pairs.length, onlyA: rows.filter((r) => r[A.source]?.[m] != null && r[B.source]?.[m] == null).length, onlyB: rows.filter((r) => r[B.source]?.[m] != null && r[A.source]?.[m] == null).length,
+          meanA: ma == null ? null : round(ma, 2), meanB: mb == null ? null : round(mb, 2), meanDiff: diffs.length ? round(mean(diffs), 2) : null, mad: mad == null ? null : round(mad, 2),
+          pct: mad != null && ma ? round((100 * mad) / Math.abs(ma), 1) : null, corr }];
+      })) : null;
+      out.push({ id: d.id, name: d.name || deviceById(d.id)?.name || d.id, provider: d.provider || 'simulated', phoneSource: d.phoneSource || null, feeds: feeds.map(({ by, ...f }) => f), rows, pair: A && B ? [A.source, B.source] : null, stats });
+    }
+    return {
+      today: t, from, days: N, example,
+      sources: sources.map(({ externalId, ...s }) => ({ ...s, linked: example || !!externalId })),
+      providers: (wearables.providers?.() || []).filter((x) => x.id !== 'simulated').map((x) => ({ id: x.id, name: NAMES[x.id] || x.name, ready: !!x.ready, linked: !!ids[x.id] })),
+      devices: out,
+    };
+  }
+
   async function disconnectDevice(u, { id }) {
     const ds = ((await store.get(u, 'devices')) || []).map((d) => (d.id === id ? { ...d, connected: false } : d));
     await save(u, 'devices', ds);
@@ -2212,7 +2392,7 @@ Request: ${req}`;
     insights, trackers, progressView, activityDetail, care, markLabsSeen, sleepDetail, recoveryDetail, nutritionDay, genieChat, genieStream, genieAction, flagAnswer, getMemory, updateMemory, geniePacket,
     progress, updateGoals, train, setTrainingGoal, logSet, logWorkout, deleteWorkout, overrideSession, logFitnessTest,
     labs, readLabReport, confirmLabs, cycle, setCycle, logCycleDay, deleteCycleData,
-    profileHub, saveProfile, updateSetup, mealPlan, mealPlanAction, adjustMealPlan, rdRoster, rdMember, rdSave, rdNote, rdMessage, myDietitian, memberMessage, careTeam, careLookup, careConnect, careStop, careDecline, coachRoster, coachAthlete, coachSet, coachNote, coachAnnounce, employerDash, employerAnnounce, employerChallenge, providerRoster, providerPatient, providerAct, energyStress, deficit, setDeficitGoal, logWeight, devices, devicesCatalog, connectDevice, disconnectDevice, mobileHealthToken, wearableReport, exportData, deleteAccount, subscription, phoneEstimate, baseline,
+    profileHub, saveProfile, updateSetup, mealPlan, mealPlanAction, adjustMealPlan, rdRoster, rdMember, rdSave, rdNote, rdMessage, myDietitian, memberMessage, careTeam, careLookup, careConnect, careStop, careDecline, coachRoster, coachAthlete, coachSet, coachNote, coachAnnounce, employerDash, employerAnnounce, employerChallenge, providerRoster, providerPatient, providerAct, energyStress, deficit, setDeficitGoal, logWeight, devices, devicesCatalog, connectDevice, disconnectDevice, mobileHealthToken, wearableReport, dashboard, providerCompare, exportData, deleteAccount, subscription, phoneEstimate, baseline,
   };
 }
 

@@ -218,6 +218,7 @@ export default function App({ platform }) {
             <li>Press and hold <b>Health Genie</b> for quick actions.</li>
             <li>Health Genie {info?.aiLabel || 'uses built-in answers until an AI key is connected'}.</li>
           </ul>
+          {info?.mode !== 'artifact' && <p><a href="/dashboard" style={{ color: 'inherit', fontWeight: 700 }}>Open the desktop dashboard</a> to see every data point on a large screen.</p>}
           {phase === 'app' && <button className="badge" onClick={() => setThemePref(mode === 'night' ? 'day' : 'night')}>Switch to {mode === 'night' ? 'day' : 'night'} theme</button>}
         </aside>
         <div className={`device ${isPro ? 'pro' : ''}`}>
