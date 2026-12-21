@@ -58,6 +58,16 @@ export function createServerPlatform({ url, anonKey }) {
     },
   };
 
+  // Desktop dashboard admin calls (server checks HT_ADMIN_EMAILS); read only.
+  async function admin(method, args) {
+    const t = await token();
+    if (!t) throw new Error('Please sign in');
+    const r = await fetch(`/api/admin/${method}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${t}`, 'x-tz-offset': String(new Date().getTimezoneOffset()) }, body: JSON.stringify({ args: args || {} }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || `Request failed (${r.status})`); e.status = r.status; throw e; }
+    return j.result;
+  }
+
   const info = {
     mode: 'server',
     aiLabel: null, // set after bootstrap
@@ -66,7 +76,7 @@ export function createServerPlatform({ url, anonKey }) {
     get dictate() { return voiceDictate(); },
     get speak() { return voiceSpeak(); },
   };
-  return { call: async (m, a) => { const r = await call(m, a); if (m === 'bootstrap') info.aiLabel = r?.ai ? 'Claude' : null; return r; }, auth, info };
+  return { call: async (m, a) => { const r = await call(m, a); if (m === 'bootstrap') info.aiLabel = r?.ai ? 'Claude' : null; return r; }, auth, info, admin };
 }
 
 // AI over HTTP for the no-database mode (data stays in the browser, Claude runs on the server).
