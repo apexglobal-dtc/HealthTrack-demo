@@ -40,3 +40,36 @@ test('admin list comes from HT_ADMIN_EMAILS and never includes demo sessions', (
   assert.equal(isAdmin(null), false);
   delete process.env.HT_ADMIN_EMAILS;
 });
+
+test('provider comparison reads the same device through Open Wearables and Junction', async () => {
+  const sim = simulatedWearables();
+  const calls = [];
+  const wearables = {
+    providers: () => [{ id: 'simulated', ready: true }, { id: 'open_wearables', name: 'Open Wearables (self-hosted)', ready: true }, { id: 'junction', name: 'Junction', ready: true }],
+    connect: async () => ({ ok: true }),
+    async fetch(args) {
+      calls.push(args);
+      const base = await sim.fetch({ ...args, seed: 'cmp-seed' });
+      if (args.provider !== 'junction') return base;
+      // Junction misses one night and reads HRV 2 ms higher
+      return { ...base, nights: base.nights.slice(1).map((n) => ({ ...n, hrv: n.hrv + 2 })) };
+    },
+  };
+  const store = memoryStore();
+  const svc = createService({ store, wearables, ai: stubAI() });
+  await svc.completeOnboarding('u3', { name: 'Ari', sex: 'female', devices: [], checkin: { energy: 3, soreness: 2, stress: 2, sleepHours: 7, sleepQuality: 3 } });
+  const p = await store.get('u3', 'profile');
+  await store.set('u3', 'profile', { ...p, wearableIds: { open_wearables: 'ow-1', junction: 'jx-1' } });
+  await store.set('u3', 'devices', [{ id: 'samsung', name: 'Samsung Galaxy Watch', connected: true, provider: 'junction', phoneSource: 'health_connect' }]);
+  calls.length = 0;
+  const r = await svc.providerCompare('u3', { days: 30 });
+  assert.equal(r.example, false);
+  assert.deepEqual(r.sources.map((s) => s.id), ['open_wearables', 'junction']);
+  assert.ok(calls.every((c) => c.phoneSource === 'health_connect'));
+  assert.deepEqual(calls.map((c) => c.externalId).sort(), ['jx-1', 'ow-1']);
+  const d = r.devices[0];
+  assert.deepEqual(d.pair, ['open_wearables', 'junction']);
+  assert.ok(Math.abs(d.stats.hrv.meanDiff - 2) < 0.01);
+  assert.equal(d.stats.steps.mad, 0);
+  assert.equal(r.sources.some((s) => 'externalId' in s), false, 'provider ids stay on the server');
+});

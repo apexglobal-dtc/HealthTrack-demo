@@ -337,3 +337,43 @@ export function IntradayHR({ hr, colors, height = 180 }) {
     </div>
   );
 }
+
+/** Bars above and below zero over days (a daily difference). pos and neg are the two diverging hues. */
+export function DivBars({ rows, get, pos, neg, height = 200, fmt = (v) => v, yFmt, onPick, picked, label = 'Difference' }) {
+  const [ref, w] = useWidth();
+  const dates = rows.map((r) => r.date);
+  const n = rows.length;
+  const step = (w - PAD.l - PAD.r) / Math.max(1, n);
+  const xAt = (i) => PAD.l + step * (i + 0.5);
+  const vals = rows.map(get).filter((v) => v != null);
+  const m = Math.max(1e-6, ...vals.map(Math.abs)) * 1.1;
+  const yAt = (v) => PAD.t + (1 - (v + m) / (2 * m)) * (height - PAD.t - PAD.b);
+  const ticks = niceTicks(-m, m, 4);
+  const hov = useHover(n, xAt);
+  const bw = Math.max(3, Math.min(24, step * 0.6));
+  const pi = picked ? dates.indexOf(picked) : -1;
+  return (
+    <div ref={ref} className="dz-chart" style={{ height }}>
+      <svg width={w} height={height} onMouseMove={hov.onMove} onMouseLeave={hov.onLeave} onClick={() => hov.hi != null && onPick?.(dates[hov.hi])} style={{ cursor: onPick ? 'pointer' : 'default' }}>
+        <YAxis ticks={ticks} yAt={yAt} w={w} fmt={yFmt || fmt} />
+        {pi >= 0 && <rect x={xAt(pi) - step / 2} width={step} y={PAD.t} height={height - PAD.t - PAD.b} className="dz-picked-col" />}
+        {hov.hi != null && <rect x={xAt(hov.hi) - step / 2} width={step} y={PAD.t} height={height - PAD.t - PAD.b} className="dz-hover-col" />}
+        <line x1={PAD.l} x2={w - PAD.r} y1={yAt(0)} y2={yAt(0)} stroke="rgba(238,242,255,.5)" />
+        {rows.map((r, i) => {
+          const v = get(r);
+          if (v == null || v === 0) return null;
+          const y0 = yAt(0), y1 = yAt(v);
+          const top = Math.min(y0, y1), h = Math.max(1, Math.abs(y1 - y0));
+          return <rect key={r.date} x={xAt(i) - bw / 2} width={bw} y={top} height={h} rx={Math.min(3, bw / 2)} fill={v > 0 ? pos : neg} opacity={hov.hi == null || hov.hi === i ? 1 : 0.55} />;
+        })}
+        <XAxis dates={dates} xAt={xAt} h={height} w={w} />
+      </svg>
+      {hov.hi != null && (
+        <Tip x={xAt(hov.hi)} w={w}>
+          <div className="dz-tip-head">{longDate(dates[hov.hi])}</div>
+          <TipRow color={get(rows[hov.hi]) > 0 ? pos : neg} label={label} value={get(rows[hov.hi]) == null ? 'Not in both' : fmt(get(rows[hov.hi]))} />
+        </Tip>
+      )}
+    </div>
+  );
+}

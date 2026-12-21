@@ -1,3 +1,4 @@
+@charset "UTF-8";
 /* Health Track desktop dashboard. Dark multicolour theme; all colours are tokens here. */
 .dz-root {
   --dz-bg: #060a18; --dz-card: rgba(17, 25, 51, .78); --dz-card-solid: #111933; --dz-card2: rgba(255, 255, 255, .04);
@@ -200,3 +201,12 @@ line.dz-gridline { stroke: var(--dz-line); stroke-width: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .dz-kpi { transition: none; } }
 .dz-phases .ph-late { background: #9aa7c7; }
+
+/* ---------- provider comparison ---------- */
+.dz-banner { grid-column: 1 / -1; padding: 12px 16px; border-radius: 14px; background: rgba(245, 184, 81, .1); border: 1px solid rgba(245, 184, 81, .35); color: #ffe2ad; font-size: 13px; }
+.dz-seg.wrap { flex-wrap: wrap; }
+.dz-src { display: inline-flex; align-items: center; gap: 7px; }
+.dz-src i { width: 10px; height: 10px; border-radius: 3px; }
+.dz-accent { color: var(--dz-primary); }
+.dz-pill.bad { background: rgba(255, 122, 102, .15); color: #ffb3a6; }
+.dz-pill.bad::before { content: '✕ '; }

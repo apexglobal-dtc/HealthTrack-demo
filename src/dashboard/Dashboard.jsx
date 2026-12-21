@@ -1,7 +1,7 @@
 // Health Track desktop dashboard: every data point a member's phone and wearables have sent,
 // laid out for a large screen. Read only. Admins (HT_ADMIN_EMAILS) can switch between members.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { LineChart, BarChart, TimingChart, Heatmap, SplitBar, Gauge, Spark, IntradayHR, longDate } from './charts.jsx';
+import { LineChart, BarChart, DivBars, TimingChart, Heatmap, SplitBar, Gauge, Spark, IntradayHR, longDate } from './charts.jsx';
 
 // Area colours: the app's night-mode tracker tokens (one colour per area, one series per chart).
 const C = { status: '#4FD8CF', sleep: '#9AA6FF', recovery: '#FF7A66', activity: '#3DD68C', nutrition: '#F5B851', hydration: '#6CC6F0', mind: '#B1A6FF', cycle: '#F08BBE' };
@@ -16,6 +16,7 @@ const SECTIONS = [
   { id: 'nutrition', label: 'Food & water', color: C.nutrition, icon: '◐' },
   { id: 'mind', label: 'Energy & stress', color: C.mind, icon: '≈' },
   { id: 'body', label: 'Body, cycle & labs', color: C.cycle, icon: '◇' },
+  { id: 'compare', label: 'Junction vs Open Wearables', color: C.nutrition, icon: '⇄' },
   { id: 'data', label: 'Devices & raw data', color: C.hydration, icon: '▤' },
 ];
 const RANGES = [7, 14, 30, 60];
@@ -424,6 +425,101 @@ function Data({ d, rows, pick, picked, report }) {
   );
 }
 
+// ---------------------------------------------------------------- Junction vs Open Wearables
+const CMP_METRICS = [
+  { key: 'sleepH', label: 'Sleep', unit: 'h', fmt: (v) => hrs(v), dfmt: (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.round(Math.abs(v) * 60)} min` },
+  { key: 'eff', label: 'Sleep efficiency', unit: '%', fmt: (v) => `${n1(v)}%`, dfmt: (v) => `${v > 0 ? '+' : ''}${n1(v)} pts` },
+  { key: 'deepH', label: 'Deep sleep', unit: 'h', fmt: (v) => hrs(v), dfmt: (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.round(Math.abs(v) * 60)} min` },
+  { key: 'remH', label: 'REM sleep', unit: 'h', fmt: (v) => hrs(v), dfmt: (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.round(Math.abs(v) * 60)} min` },
+  { key: 'hrv', label: 'HRV', unit: 'ms', fmt: (v) => `${n1(v)} ms`, dfmt: (v) => `${v > 0 ? '+' : ''}${n1(v)} ms` },
+  { key: 'rhr', label: 'Resting HR', unit: 'bpm', fmt: (v) => `${n1(v)} bpm`, dfmt: (v) => `${v > 0 ? '+' : ''}${n1(v)} bpm` },
+  { key: 'steps', label: 'Steps', unit: '', fmt: n0, dfmt: (v) => `${v > 0 ? '+' : ''}${n0(v)}` },
+  { key: 'workoutMin', label: 'Workout minutes', unit: 'min', fmt: (v) => `${n0(v)} min`, dfmt: (v) => `${v > 0 ? '+' : ''}${n0(v)} min` },
+  { key: 'dayHr', label: 'Daytime heart rate', unit: 'bpm', fmt: (v) => `${n1(v)} bpm`, dfmt: (v) => `${v > 0 ? '+' : ''}${n1(v)} bpm` },
+];
+// Diverging pair for differences: blue above zero, red below.
+const DIV = ['#338ced', '#eb6263'];
+const SRC_COLOR = { open_wearables: S[0], junction: S[1], junction_demo: S[2] };
+
+function Compare({ cmp, pick, picked }) {
+  const [devId, setDevId] = useState(null);
+  const [metric, setMetric] = useState('sleepH');
+  if (cmp?.error) return <div className="dz-error big">{cmp.error}</div>;
+  if (!cmp) return <div className="dz-loading">Reading every provider for this member…</div>;
+  const dev = cmp.devices.find((x) => x.id === devId) || cmp.devices[0];
+  const name = (id) => cmp.sources.find((s) => s.id === id)?.name || id;
+  const short = (id) => name(id).replace(' (simulated example)', '');
+  const m = CMP_METRICS.find((x) => x.key === metric);
+  const notLinked = cmp.providers.filter((x) => x.ready && !x.linked);
+  const notReady = cmp.providers.filter((x) => !x.ready);
+  return (
+    <div className="dz-grid">
+      {cmp.example && <div className="dz-banner wide">Simulated example. This demo member has no Open Wearables or Junction account, so both feeds below are simulated to show how the comparison works. Real members show their real data here.</div>}
+      {!cmp.example && cmp.sources.length < 2 && (
+        <div className="dz-banner wide">
+          {cmp.sources.length === 0 ? 'This member has no Open Wearables or Junction account yet, so there is nothing to compare.' : `Only ${cmp.sources[0].name} is linked for this member, so there is nothing to compare it with yet.`}
+          {notLinked.length > 0 && ` To compare, connect the same device through ${notLinked.map((x) => x.name).join(' and ')} in the phone app (Profile, Devices).`}
+          {notReady.length > 0 && ` ${notReady.map((x) => x.name).join(' and ')} ${notReady.length > 1 ? 'are' : 'is'} not set up on the server.`}
+        </div>
+      )}
+      {!cmp.devices.length && <div className="dz-banner wide">No wearable is connected for this member.</div>}
+      {dev && <>
+        <Card title="Coverage by provider" sub={`What each provider returned for each device, last ${cmp.days} days`} color={C.nutrition} wide
+          right={cmp.devices.length > 1 && <div className="dz-seg">{cmp.devices.map((x) => <button key={x.id} className={dev.id === x.id ? 'on' : ''} onClick={() => setDevId(x.id)}>{x.name}</button>)}</div>}>
+          <Table rows={cmp.devices.flatMap((x) => x.feeds.map((f) => ({ ...f, dev: x.name, key: `${x.id}-${f.source}` })))} cols={[
+            { key: 'dev', label: 'Device' },
+            { key: 'source', label: 'Provider', render: (r) => <span className="dz-src"><i style={{ background: SRC_COLOR[r.source] }} />{name(r.source)}</span> },
+            { key: 'n', label: 'Nights', num: 1, render: (r) => r.coverage?.nights ?? '--' }, { key: 'st', label: 'With stages', num: 1, render: (r) => r.coverage?.stages ?? '--' },
+            { key: 'hrv', label: 'With HRV', num: 1, render: (r) => r.coverage?.hrv ?? '--' }, { key: 'm', label: 'HRV method', render: (r) => r.coverage?.hrvMethod?.toUpperCase() || '--' },
+            { key: 'rhr', label: 'With resting HR', num: 1, render: (r) => r.coverage?.rhr ?? '--' }, { key: 'sd', label: 'Step days', num: 1, render: (r) => r.coverage?.stepDays ?? '--' },
+            { key: 'w', label: 'Workouts', num: 1, render: (r) => r.coverage?.workouts ?? '--' }, { key: 'dt', label: 'Daytime HR days', num: 1, render: (r) => r.coverage?.daytimeDays ?? '--' },
+            { key: 'l', label: 'Latest day', render: (r) => r.coverage?.lastDate || '--' },
+            { key: 'e', label: 'Status', render: (r) => (r.error ? <span className="dz-pill warn" title={r.error}>Error: {r.error.slice(0, 40)}</span> : r.coverage?.nights || r.coverage?.stepDays ? <span className="dz-pill ok">Data received</span> : <span className="dz-pill">No data</span>) },
+          ]} />
+        </Card>
+        <Card title={`${m.label} · ${dev.name}`} sub="Each provider's value for the same day. Click a day to open it" color={C.nutrition} wide
+          right={<div className="dz-col-right"><Legend items={dev.feeds.map((f) => ({ label: short(f.source), color: SRC_COLOR[f.source] }))} /></div>}>
+          <div className="dz-seg wrap" style={{ marginBottom: 10 }}>{CMP_METRICS.map((x) => <button key={x.key} className={metric === x.key ? 'on' : ''} onClick={() => setMetric(x.key)}>{x.label}</button>)}</div>
+          <LineChart rows={dev.rows} onPick={pick} picked={picked} height={250} fmt={(v) => m.fmt(v)} yFmt={(v) => (metric === 'steps' && v >= 1000 ? `${v / 1000}k` : v)}
+            series={dev.feeds.map((f) => ({ key: f.source, label: short(f.source), color: SRC_COLOR[f.source], get: (r) => r[f.source]?.[metric] ?? null }))} />
+        </Card>
+        {dev.pair && <Card title={`Daily difference · ${short(dev.pair[1])} minus ${short(dev.pair[0])}`} sub="Above the line: the second provider reads higher. Only days both providers have" color={C.nutrition} wide>
+          <Legend items={[{ label: `${short(dev.pair[1])} higher`, color: DIV[0] }, { label: `${short(dev.pair[0])} higher`, color: DIV[1] }]} />
+          <DiffBars rows={dev.rows} a={dev.pair[0]} b={dev.pair[1]} metric={metric} fmt={m.dfmt} onPick={pick} picked={picked} />
+        </Card>}
+        {dev.stats && <Card title={`Agreement · ${dev.name}`} sub={`${short(dev.pair[0])} against ${short(dev.pair[1])}. Typical gap is the average size of the daily difference; match is the correlation of the two lines (1.00 is identical)`} color={C.nutrition} wide>
+          <Table rows={CMP_METRICS.map((x) => ({ ...x, s: dev.stats[x.key] }))} onRow={(r) => setMetric(r.key)} cols={[
+            { key: 'label', label: 'Measure', render: (r) => <b className={metric === r.key ? 'dz-accent' : ''}>{r.label}</b> },
+            { key: 'v', label: 'Verdict', render: (r) => agreeWord(r.s) },
+            { key: 'a', label: `Days in ${short(dev.pair[0])}`, num: 1, render: (r) => r.s.a }, { key: 'b', label: `Days in ${short(dev.pair[1])}`, num: 1, render: (r) => r.s.b },
+            { key: 'both', label: 'Days in both', num: 1, render: (r) => r.s.both },
+            { key: 'ma', label: `Avg ${short(dev.pair[0])}`, num: 1, render: (r) => (r.s.meanA == null ? '--' : r.fmt(r.s.meanA)) }, { key: 'mb', label: `Avg ${short(dev.pair[1])}`, num: 1, render: (r) => (r.s.meanB == null ? '--' : r.fmt(r.s.meanB)) },
+            { key: 'md', label: 'Avg difference', num: 1, render: (r) => (r.s.meanDiff == null ? '--' : r.dfmt(r.s.meanDiff)) },
+            { key: 'mad', label: 'Typical gap', num: 1, render: (r) => (r.s.mad == null ? '--' : `${r.dfmt(r.s.mad).replace(/^\+/, '')}${r.s.pct != null ? ` (${r.s.pct}%)` : ''}`) },
+            { key: 'c', label: 'Match', num: 1, render: (r) => (r.s.corr == null ? '--' : r.s.corr.toFixed(2)) },
+          ]} />
+        </Card>}
+        <Card title={`Day by day · ${dev.name}`} sub="Both providers' readings for every day; a dash means that provider sent nothing" color={C.nutrition} wide>
+          <Table picked={picked} onRow={(r) => pick(r.date)} maxH={480} rows={[...dev.rows].reverse()} cols={[
+            { key: 'date', label: 'Day', render: (r) => longDate(r.date) },
+            ...['sleepH', 'hrv', 'rhr', 'steps', 'workoutMin', 'dayHr'].flatMap((k) => { const mm = CMP_METRICS.find((x) => x.key === k); return dev.feeds.map((f) => ({ key: `${k}-${f.source}`, label: `${mm.label} · ${short(f.source)}`, num: 1, render: (r) => (r[f.source]?.[k] == null ? '--' : mm.fmt(r[f.source][k])) })); }),
+          ]} />
+        </Card>
+      </>}
+    </div>
+  );
+}
+function agreeWord(s) {
+  if (!s || !s.both) return <span className="dz-pill">Not enough days</span>;
+  if (s.pct != null && s.pct <= 3 && (s.corr == null || s.corr >= 0.9)) return <span className="dz-pill ok">Close</span>;
+  if (s.pct != null && s.pct <= 10) return <span className="dz-pill warn">Some gap</span>;
+  return <span className="dz-pill bad">Large gap</span>;
+}
+function DiffBars({ rows, a, b, metric, fmt, onPick, picked }) {
+  const data = rows.map((r) => ({ date: r.date, v: r[a]?.[metric] != null && r[b]?.[metric] != null ? r[b][metric] - r[a][metric] : null }));
+  return <DivBars rows={data} get={(r) => r.v} pos={DIV[0]} neg={DIV[1]} onPick={onPick} picked={picked} fmt={fmt} yFmt={(v) => (v === 0 ? '0' : metric === 'steps' && Math.abs(v) >= 1000 ? `${v / 1000}k` : fmt(v))} />;
+}
+
 // ---------------------------------------------------------------- members (admin)
 function Members({ members, current, me, onPick, includeAnon, setIncludeAnon, err }) {
   const [q, setQ] = useState('');
@@ -458,7 +554,7 @@ export default function Dashboard({ platform }) {
   const [member, setMember] = useState(null); // null = me
   const [days, setDays] = useState(30);
   const [picked, setPicked] = useState(null);
-  const [data, setData] = useState(null), [labs, setLabs] = useState(null), [report, setReport] = useState(null);
+  const [data, setData] = useState(null), [labs, setLabs] = useState(null), [report, setReport] = useState(null), [cmp, setCmp] = useState(null);
   const [err, setErr] = useState(null), [busy, setBusy] = useState(false), [updated, setUpdated] = useState(null);
   const [auto, setAuto] = useState(true);
   const [sec, setSec] = useHashSection();
@@ -489,6 +585,8 @@ export default function Dashboard({ platform }) {
     setBusy(false);
   }, [view, days]);
 
+  // The provider comparison reads every provider live, so it loads only when its section is open.
+  useEffect(() => { if (phase !== 'ready' || sec !== 'compare') return; setCmp(null); view('providerCompare', { days }).then(setCmp).catch((e) => setCmp({ error: e.message })); }, [phase, sec, member, days]);
   useEffect(() => { if (phase === 'ready') { setLabs(null); setReport(null); load(picked); view('labs').then(setLabs).catch(() => setLabs({ rows: [] })); view('wearableReport').then(setReport).catch(() => setReport(null)); } }, [phase, member, days]);
   // The day panels (daytime heart rate, energy curve) need that day's detail from the server.
   useEffect(() => { if (phase === 'ready' && data && picked && data.intraday?.date !== picked) load(picked); }, [picked]);
@@ -499,8 +597,8 @@ export default function Dashboard({ platform }) {
 
   const rows = data?.rows || [];
   const section = SECTIONS.find((s) => s.id === sec);
-  const props = { d: data, rows, pick: setPicked, picked, go: setSec, labs, report };
-  const Body_ = { overview: Overview, sleep: Sleep, heart: Heart, activity: Activity, nutrition: Nutrition, mind: Mind, body: Body, data: Data }[sec];
+  const props = { d: data, rows, pick: setPicked, picked, go: setSec, labs, report, cmp };
+  const Body_ = { overview: Overview, sleep: Sleep, heart: Heart, activity: Activity, nutrition: Nutrition, mind: Mind, body: Body, compare: Compare, data: Data }[sec];
 
   return (
     <div className="dz-root">

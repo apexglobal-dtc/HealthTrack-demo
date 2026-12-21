@@ -11,7 +11,7 @@ export function isAdmin(user) {
 }
 
 // Read-only service methods an admin may run for another member. None of these write to the store.
-export const ADMIN_VIEW_METHODS = new Set(['dashboard', 'labs', 'wearableReport']);
+export const ADMIN_VIEW_METHODS = new Set(['dashboard', 'labs', 'wearableReport', 'providerCompare']);
 
 // Every account with its profile summary, devices and last activity, newest activity first.
 export async function listMembers({ includeAnonymous = false } = {}) {
